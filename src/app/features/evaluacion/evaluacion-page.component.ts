@@ -1,4 +1,5 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { EvaluacionService } from '../../core/data/evaluacion.service';
 import {
   EstadoParticipacion,
@@ -81,6 +82,7 @@ interface ResumenParticipacion {
                 <button class="btn btn--block" type="submit" [disabled]="cargandoEntrada()">
                   {{ cargandoEntrada() ? 'Validando grupo…' : 'Comenzar evaluación' }}
                 </button>
+                <button class="btn btn--ghost" type="button" (click)="regresar()">Regresar</button>
               </form>
 
               <p class="aviso">
@@ -301,6 +303,7 @@ interface ResumenParticipacion {
 })
 export class EvaluacionPageComponent implements OnInit, OnDestroy {
   private readonly servicio = inject(EvaluacionService);
+  private readonly router = inject(Router);
 
   readonly pantalla = signal<Pantalla>('entrada');
   readonly clave = signal('');
@@ -484,6 +487,10 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
     this.error.set('');
     this.guardado.set('');
     this.pantalla.set('entrada');
+  }
+
+  regresar(): void {
+    void this.router.navigate(['/login']);
   }
 
   // -------------------------------------------------------------------
