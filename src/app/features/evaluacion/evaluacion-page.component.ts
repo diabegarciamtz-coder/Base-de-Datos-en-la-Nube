@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { EvaluacionService } from '../../core/data/evaluacion.service';
 import {
@@ -137,24 +137,21 @@ interface ResumenParticipacion {
                           <span class="profesor-materia">{{ profesor.materia }}</span>
                         </th>
                         @for (pregunta of preguntas(); track pregunta.id_pregunta) {
-                          <td class="celda">
-                            <input
+                                                    <td class="celda">
+                            <select
                               class="celda__input"
-                              type="number"
-                              min="1"
-                              max="10"
-                              step="1"
-                              inputmode="numeric"
-                              placeholder="–"
                               [attr.data-imparticion]="profesor.id_imparticion"
                               [attr.data-pregunta]="pregunta.id_pregunta"
-                              [attr.aria-label]="
-                                'Profesor ' + profesor.profesor + ', pregunta ' + pregunta.numero + ', de 1 a 10'
-                              "
+                              [attr.aria-label]="'Profesor ' + profesor.profesor + ', pregunta ' + pregunta.numero + ', de 0 a 10'"
                               [value]="valor(profesor.id_imparticion, pregunta.id_pregunta) ?? ''"
                               [disabled]="cerrada() || enviando()"
-                              (input)="cambiarCalificacion($event, profesor.id_imparticion, pregunta.id_pregunta)"
-                            />
+                              (change)="cambiarCalificacion($event, profesor.id_imparticion, pregunta.id_pregunta)"
+                            >
+                              <option value="">Selecciona</option>
+                              @for (i of [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]; track i) {
+                                <option [value]="i">{{ i }}</option>
+                              }
+                            </select>
                           </td>
                         }
                       </tr>
@@ -317,12 +314,16 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
   readonly cargandoEntrada = signal(false);
   readonly mostrarConfirmacion = signal(false);
   readonly guardado = signal('');
+  readonly mostrarSalir = signal(false);
+  readonly mostrarRestaurar = signal(false);
+  private resolverSalir: ((v: boolean) => void) | null = null;
+  private cambiosSinEnviar = false;
 
   readonly preguntas = computed(() => this.formulario()?.preguntas ?? []);
   readonly profesores = computed(() => this.formulario()?.sesiones ?? []);
   readonly total = computed(() => this.preguntas().length * this.profesores().length);
   readonly completas = computed(
-    () => Object.values(this.respuestas()).filter((valor) => valor >= 1 && valor <= 10).length,
+    () => Object.values(this.respuestas()).filter((valor) => valor >= 0 && valor <= 10).length,
   );
   readonly faltantes = computed(() => Math.max(0, this.total() - this.completas()));
   readonly puedeEnviar = computed(
@@ -350,6 +351,13 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
     }
     this.intervalo = setInterval(() => void this.verificarEstado(), 20000);
     document.addEventListener('visibilitychange', this.alCambiarVisibilidad);
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  antesDeSalir(event: BeforeUnloadEvent): void {
+    if (this.cambiosSinEnviar && this.pantalla() === 'formulario') {
+      event.preventDefault();
+    }
   }
 
   ngOnDestroy(): void {
@@ -399,7 +407,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
   }
 
   cambiarCalificacion(event: Event, idImparticion: number, idPregunta: number): void {
-    const input = event.target as HTMLInputElement;
+    const input = event.target as HTMLSelectElement | HTMLInputElement;
     const texto = input.value.trim();
     const celda = this.claveCelda(idImparticion, idPregunta);
     if (texto === '') {
@@ -410,7 +418,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
       });
     } else {
       const numero = Number(texto);
-      if (!Number.isInteger(numero) || numero < 1 || numero > 10) {
+      if (!Number.isInteger(numero) || numero < 0 || numero > 10) {
         input.value = this.valor(idImparticion, idPregunta)?.toString() ?? '';
         return;
       }
@@ -438,7 +446,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
     const selector =
       `input[data-imparticion="${primero.profesor.id_imparticion}"]` +
       `[data-pregunta="${primero.pregunta.id_pregunta}"]`;
-    document.querySelector<HTMLInputElement>(selector)?.focus();
+    document.querySelector<HTMLElement>(selector)?.focus();
   }
 
   abrirConfirmacion(): void {
@@ -474,6 +482,53 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
     } finally {
       this.enviando.set(false);
     }
+  }
+
+  puedeSalir(): Promise<boolean> | boolean {
+    if (!this.cambiosSinEnviar || this.pantalla() !== 'formulario') return true;
+    this.mostrarSalir.set(true);
+    return new Promise<boolean>((resolve) => { this.resolverSalir = resolve; });
+  }
+
+  confirmarGuardarYSalir(): void {
+    this.guardarBorrador();
+    this.cambiosSinEnviar = false;
+    this.mostrarSalir.set(false);
+    this.resolverSalir?.(true);
+    this.resolverSalir = null;
+  }
+
+  confirmarSalirSinGuardar(): void {
+    if (this.token) this.servicio.limpiarBorrador(this.token);
+    this.cambiosSinEnviar = false;
+    this.mostrarSalir.set(false);
+    this.resolverSalir?.(true);
+    this.resolverSalir = null;
+  }
+
+  cancelarSalir(): void {
+    this.mostrarSalir.set(false);
+    this.resolverSalir?.(false);
+    this.resolverSalir = null;
+  }
+
+  restaurarProgreso(): void {
+    const borrador = this.token ? this.servicio.leerBorrador(this.token) : null;
+    if (borrador) {
+      this.respuestas.set(this.limpiarRespuestas(borrador.respuestas, this.formulario() ?? undefined));
+      this.comentarios.set(borrador.comentarios);
+      this.guardado.set('Avance restaurado de este dispositivo.');
+      this.cambiosSinEnviar = true;
+    }
+    this.mostrarRestaurar.set(false);
+  }
+
+  descartarProgreso(): void {
+    if (this.token) this.servicio.limpiarBorrador(this.token);
+    this.respuestas.set({});
+    this.comentarios.set({});
+    this.cambiosSinEnviar = false;
+    this.mostrarRestaurar.set(false);
   }
 
   salir(): void {
@@ -605,7 +660,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
     }
     return Object.fromEntries(
       Object.entries(respuestas).filter(
-        ([celda, valor]) => validas.has(celda) && Number.isInteger(valor) && valor >= 1 && valor <= 10,
+        ([celda, valor]) => validas.has(celda) && Number.isInteger(valor) && valor >= 0 && valor <= 10,
       ),
     );
   }

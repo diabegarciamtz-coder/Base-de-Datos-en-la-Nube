@@ -6,6 +6,7 @@ import { ForbiddenComponent } from './features/pages/forbidden.component';
 import { NotFoundComponent } from './features/pages/not-found.component';
 import { ErrorPageComponent } from './features/pages/error-page.component';
 import { EvaluacionPageComponent } from './features/evaluacion/evaluacion-page.component';
+import { evaluacionDeactivateGuard } from './features/evaluacion/evaluacion-deactivate.guard';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'login' },
@@ -17,6 +18,7 @@ export const routes: Routes = [
   {
     path: 'evaluacion',
     component: EvaluacionPageComponent,
+    canDeactivate: [evaluacionDeactivateGuard],
     title: 'Evaluación docente',
   },
 

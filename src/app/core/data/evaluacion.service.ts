@@ -77,6 +77,32 @@ export class EvaluacionService {
     respuestas: RespuestaEntrada[],
     comentarios: ComentarioEntrada[],
   ): Promise<ResultadoEnvio> {
+    // Validación: cada puntuación debe ser entero entre 0 y 10.
+    // El backend (fn_enviar_encuesta) también valida esto, pero lo hacemos aquí
+    // para dar retroalimentación inmediata al usuario sin necesidad de reenviar.
+    for (const resp of respuestas) {
+      if (resp.puntuacion == null || resp.puntuacion < 0 || resp.puntuacion > 10) {
+        return {
+          ok: false,
+          codigo: 'PUNTUACION_INVALIDA',
+          mensaje: 'Cada calificación debe ser un entero entre 0 y 10.',
+        };
+      }
+    }
+
+    // Validación rápida: no se permite enviar si todas las respuestas no tienen
+    // un valorSeleccionado (el select tiene opción vacía "Selecciona"). Si todas
+    // tienen valor (0-10), procedemos; si alguna está vacía, el backend rechazará.
+    const todasLlenas = respuestas.every((r) => r.puntuacion != null);
+    if (!todasLlenas) {
+      return {
+        ok: false,
+        codigo: 'CAMPOS_FALTANTES',
+        mensaje: 'Por favor, selecciona una calificación para cada pregunta antes de enviar.',
+      };
+    }
+
+    // --- Envio al backend ---
     const { data, error } = await this.cliente.rpc('fn_enviar_encuesta', {
       p_token: token,
       p_respuestas: respuestas,
