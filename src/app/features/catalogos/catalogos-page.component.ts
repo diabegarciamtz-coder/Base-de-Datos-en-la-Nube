@@ -277,6 +277,58 @@ type Seccion = 'materias' | 'profesores' | 'grupos' | 'imparticiones';
               </tbody>
             </table>
           </section>
+
+          @if (asignacionEliminar(); as asignacion) {
+            <app-confirm-dialog
+              [visible]="true"
+              title="Eliminar asignación"
+              [message]="'¿Eliminar la asignación de ' + asignacion.profesor + ' en ' + asignacion.materia + ' para el grupo ' + asignacion.grupo + '?'"
+              confirmLabel="Eliminar"
+              id="eliminar-asignacion"
+              (confirmed)="eliminarAsignacion(asignacion)"
+              (cancelled)="cerrarEliminar()"
+            />
+          }
+
+          @if (mostrarReasignar(); as asignacion) {
+            <div class="dialog-backdrop" (click)="cerrarReasignar()" (keydown.enter)="cerrarReasignar()" tabindex="0">
+              <section class="dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">
+                <h2>Reasignar profesor</h2>
+                <p>Corrige la asignación: elige el grupo, profesor y materia correctos.</p>
+                <form [formGroup]="reasignarForm" (ngSubmit)="guardarReasignacion()" class="fila-form" novalidate>
+                  <div class="field">
+                    <label for="reas-grupo">Grupo</label>
+                    <select id="reas-grupo" formControlName="id_grupo">
+                      <option [ngValue]="0">Selecciona un grupo</option>
+                      @for (grupo of grupos(); track grupo.id_grupo) {
+                        <option [ngValue]="grupo.id_grupo">{{ grupo.clave }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="reas-profesor">Profesor</label>
+                    <select id="reas-profesor" formControlName="id_profesor">
+                      <option [ngValue]="0">Selecciona un profesor</option>
+                      @for (profesor of profesores(); track profesor.id_profesor) {
+                        <option [ngValue]="profesor.id_profesor">{{ profesor.nombre }} {{ profesor.apellidos }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="reas-materia">Materia</label>
+                    <select id="reas-materia" formControlName="id_materia">
+                      <option [ngValue]="0">Selecciona una materia</option>
+                      @for (materia of materias(); track materia.id_materia) {
+                        <option [ngValue]="materia.id_materia">{{ materia.nombre }}</option>
+                      }
+                    </select>
+                  </div>
+                  <button type="submit" class="btn" [disabled]="guardandoReasignar()">Guardar reasignación</button>
+                  <button type="button" class="btn btn--ghost" (click)="cerrarReasignar()">Cancelar</button>
+                </form>
+              </section>
+            </div>
+          }
         }
       }
     }
