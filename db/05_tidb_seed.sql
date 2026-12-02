@@ -1,107 +1,98 @@
--- =====================================================================
--- 05_tidb_seed.sql - Datos migratorios para TiDB/MySQL 8
--- Adaptado desde 05_seed.sql original (Postgres/Supabase)
--- Idempotente: se puede volver a ejecutar sin duplicar datos.
--- =====================================================================
+-- 05_tidb_seed.sql - Datos migratorios para TiDB/MySQL 8 (idempotente)
 
--- ============================================================
--- Materias (8 registros)
--- ============================================================
-insert into public.materia (nombre) values
+insert ignore into materia (nombre) values
   ('Idioma Extranjero'),
   ('Seguridad Informatica'),
-  ('A%tica y Legislacion en Tecnologias de la Informacion'),
+  ('Etica y Legislacion en Tecnologias de la Informacion'),
   ('Formulacion de Proyectos de Tecnologias'),
   ('Fundamentos de Inteligencia Artificial'),
   ('Habilidades Gerenciales'),
-  ('Inglisis VI'),
-  ('Base de Datos en la Nube')
-on conflict (nombre) do nothing;
+  ('Ingles VI'),
+  ('Base de Datos en la Nube');
 
--- ============================================================
--- Profesores (solo si la tabla está vacía)
--- ============================================================
-insert into public.profesor (nombre, apellidos)
-select v.nombre, v.apellidos
-from (values
-  ('Veronica', 'Hernandez Monzon'),
-  ('Josue Gerardo', 'Reyna Ibarra'),
-  ('Victor Noel', 'Garcia Valencia'),
-  ('Juana Andrea', 'Godoy Barrera'),
-  ('Eric', 'Domenzain Morales'),
-  ('Beatriz', 'Guerrero Aguilar'),
-  ('Cesar Alejandro', 'Salazar Delgado'),
-  ('Ricardo', 'Muro Gomez')
-) as v (nombre, apellidos)
-where not exists (select 1 from public.profesor);
+insert into profesor (nombre, apellidos)
+select t.nombre, t.apellidos from (
+  select 'Veronica' nombre, 'Hernandez Monzon' apellidos
+  union all select 'Josue Gerardo','Reyna Ibarra'
+  union all select 'Victor Noel','Garcia Valencia'
+  union all select 'Juana Andrea','Godoy Barrera'
+  union all select 'Eric','Domenzain Morales'
+  union all select 'Beatriz','Guerrero Aguilar'
+  union all select 'Cesar Alejandro','Salazar Delgado'
+  union all select 'Ricardo','Muro Gomez'
+) t
+where not exists (select 1 from profesor limit 1);
 
--- ==========================================================--
--- Version 1 del cuestionario: "Evaluación docente" (migrada desde seed original)
--- Se crea como vigente. Lo existente hoy (1 cuestionario v1 con 12 preguntas)
--- queda referenciado como versión 1 para trazabilidad.
--- ============================================================
-insert into public.version_cuestionario (numero_version, estado, usuario_creador, notas_cambio)
-values (1, 'vigente', NULL, 'Version migrada desde seed original; 12 preguntas; un grupo GTI171 con 8 imparticiones')
-on conflict (numero_version) do nothing;
+insert into cuestionario (nombre, version, estado)
+select 'Evaluacion docente', 1, 'activo'
+where not exists (select 1 from cuestionario where nombre='Evaluacion docente' and version=1);
 
--- ==========================================================--
--- Preguntas de la versión 1 (mismo texto que el seed original)
--- ============================================================
-insert into public.pregunta_version (id_version, numero, texto, activa)
-select 1 as id_version, v.numero, v.texto, 1 as activa
-from (values
-  (1,  'El profesor expone los contenidos y practicas de su asignatura de manera clara, gradual y congruente.'),
-  (2,  'El profesor proporciona orientacion y apoyo a los alumnos con problemas de aprendizaje.'),
-  (3,  'Propicia un ambiente de confianza y de participacion durante la clase.'),
-  (4,  'Establece controles de evaluacion del aprendizaje considerando: examenes parciales, participacion, trabajos, praticas, etc.'),
-  (5,  'El profesor da seguimiento al programa, considerando los propositos y contenidos, a fin de lograr el saber, el saber hacer y el saber ser.'),
-  (6,  'El profesor emplea métodos didácticas (gráficas, folletos, acetatos, ilustraciones, dinámicas de grupo o trabajos en equipo) para facilitar la comprensión de los temas.'),
-  (7,  'El profesor proporciona mayores referencias sobre los temas que se les dificulta a los alumnos.'),
-  (8,  'El profesor responde todas las preguntas formuladas por los alumnos.'),
-  (9,  'El profesor muestra disposición para atender a los alumnos dentro y fuera de clase para resolver y aclarar preguntas o dudas en temas que te interesen.'),
-  (10, 'El nivel de dificultad de los ejemplos de clase es congruente con el de los exámenes.'),
-  (11, 'El profesor entra a tiempo a clase.'),
-  (12, 'El profesor fomenta el auto-aprendizaje o actividades de lectura.')
-) as v (numero, texto)
-on conflict (id_version, numero) do nothing;
+insert into version_cuestionario (numero_version, estado, usuario_creador, notas_cambio)
+select 1, 'vigente', NULL, 'Version migrada desde seed original; 12 preguntas; grupo GTI171 con 8 imparticiones'
+where not exists (select 1 from version_cuestionario where numero_version=1);
 
--- ==========================================================--
--- Grupo de ejemplo (editable desde la interfaz)
--- clave: GTI171, 30 alumnos estimados
--- ============================================================
-insert into public.grupo (clave, num_alumnos)
-values ('GTI171', 30)
-on conflict (clave) do nothing;
+insert into pregunta (id_cuestionario, numero, texto)
+select c.id_cuestionario, t.numero, t.texto
+from cuestionario c
+join (
+  select 1 numero, 'El profesor expone los contenidos y practicas de su asignatura de manera clara, gradual y congruente.' texto
+  union all select 2, 'El profesor proporciona orientacion y apoyo a los alumnos con problemas de aprendizaje.'
+  union all select 3, 'Propicia un ambiente de confianza y de participacion durante la clase.'
+  union all select 4, 'Establece controles de evaluacion del aprendizaje considerando: examenes parciales, participacion, trabajos, praticas, etc.'
+  union all select 5, 'El profesor da seguimiento al programa, considerando los propositos y contenidos, a fin de lograr el saber, el saber hacer y el saber ser.'
+  union all select 6, 'El profesor emplea metodos didacticos (graficas, folletos, acetatos, ilustraciones, dinamicas de grupo o trabajos en equipo) para facilitar la comprension de los temas.'
+  union all select 7, 'El profesor proporciona mayores referencias sobre los temas que se les dificulta a los alumnos.'
+  union all select 8, 'El profesor responde todas las preguntas formuladas por los alumnos.'
+  union all select 9, 'El profesor muestra disposicion para atender a los alumnos dentro y fuera de clase para resolver y aclarar preguntas o dudas en temas que te interesen.'
+  union all select 10, 'El nivel de dificultad de los ejemplos de clase es congruente con el de los examenes.'
+  union all select 11, 'El profesor entra a tiempo a clase.'
+  union all select 12, 'El profesor fomenta el auto-aprendizaje o actividades de lectura.'
+) t on 1=1
+where c.nombre='Evaluacion docente' and c.version=1
+  and not exists (select 1 from pregunta p2 where p2.id_cuestionario=c.id_cuestionario and p2.numero=t.numero);
 
--- ==========================================================--
--- Imparticiones del grupo de ejemplo (8 rows: 8 profesores × 8 materias)
--- ============================================================
-insert into public.imparticion (id_grupo, id_profesor, id_materia)
+insert into pregunta_version (id_version, numero, texto, activa)
+select v.id_version, t.numero, t.texto, 1
+from version_cuestionario v
+join (
+  select 1 numero, 'El profesor expone los contenidos y practicas de su asignatura de manera clara, gradual y congruente.' texto
+  union all select 2, 'El profesor proporciona orientacion y apoyo a los alumnos con problemas de aprendizaje.'
+  union all select 3, 'Propicia un ambiente de confianza y de participacion durante la clase.'
+  union all select 4, 'Establece controles de evaluacion del aprendizaje considerando: examenes parciales, participacion, trabajos, praticas, etc.'
+  union all select 5, 'El profesor da seguimiento al programa, considerando los propositos y contenidos, a fin de lograr el saber, el saber hacer y el saber ser.'
+  union all select 6, 'El profesor emplea metodos didacticos (graficas, folletos, acetatos, ilustraciones, dinamicas de grupo o trabajos en equipo) para facilitar la comprension de los temas.'
+  union all select 7, 'El profesor proporciona mayores referencias sobre los temas que se les dificulta a los alumnos.'
+  union all select 8, 'El profesor responde todas las preguntas formuladas por los alumnos.'
+  union all select 9, 'El profesor muestra disposicion para atender a los alumnos dentro y fuera de clase para resolver y aclarar preguntas o dudas en temas que te interesen.'
+  union all select 10, 'El nivel de dificultad de los ejemplos de clase es congruente con el de los examenes.'
+  union all select 11, 'El profesor entra a tiempo a clase.'
+  union all select 12, 'El profesor fomenta el auto-aprendizaje o actividades de lectura.'
+) t on 1=1
+where v.numero_version=1
+  and not exists (select 1 from pregunta_version pv where pv.id_version=v.id_version and pv.numero=t.numero);
+
+insert into grupo (clave, num_alumnos)
+select 'GTI171', 30
+where not exists (select 1 from grupo where clave='GTI171');
+
+insert into imparticion (id_grupo, id_profesor, id_materia)
 select g.id_grupo, p.id_profesor, m.id_materia
-from public.grupo g
-cross join (values
-  ('Idioma Extranjero', 'Veronica', 'Hernandez Monzon'),
-  ('Seguridad Informatica', 'Josue Gerardo', 'Reyna Ibarra'),
-  ('A%tica y Legislación en Tecnologias de la Informacion', 'Victor Noel', 'Garcia Valencia'),
-  ('Formulación de Proyectos de Tecnologías', 'Juana Andrea', 'Godoy Barrera'),
-  ('Fundamentos de Inteligencia Artificial', 'Eric', 'Domenzain Morales'),
-  ('Habilidades Gerenciales', 'Beatriz', 'Guerrero Aguilar'),
-  ('Inglisis VI', 'Cesar Alejandro', 'Salazar Delgado'),
-  ('Base de Datos en la Nube', 'Ricardo', 'Muro Gomez')
-) as v (materia, nombre, apellidos)
-join public.materia m on m.nombre = v.materia
-join public.profesor p on p.nombre = v.nombre and p.apellidos = v.apellidos
-where g.clave = 'GTI171'
-on conflict do nothing;
+from grupo g
+join (
+  select 'Idioma Extranjero' materia, 'Veronica' nombre, 'Hernandez Monzon' apellidos
+  union all select 'Seguridad Informatica','Josue Gerardo','Reyna Ibarra'
+  union all select 'Etica y Legislacion en Tecnologias de la Informacion','Victor Noel','Garcia Valencia'
+  union all select 'Formulacion de Proyectos de Tecnologias','Juana Andrea','Godoy Barrera'
+  union all select 'Fundamentos de Inteligencia Artificial','Eric','Domenzain Morales'
+  union all select 'Habilidades Gerenciales','Beatriz','Guerrero Aguilar'
+  union all select 'Ingles VI','Cesar Alejandro','Salazar Delgado'
+  union all select 'Base de Datos en la Nube','Ricardo','Muro Gomez'
+) t on 1=1
+join materia m on m.nombre = t.materia
+join profesor p on p.nombre = t.nombre and p.apellidos = t.apellidos
+where g.clave='GTI171'
+  and not exists (select 1 from imparticion i2 where i2.id_grupo=g.id_grupo and i2.id_profesor=p.id_profesor and i2.id_materia=m.id_materia);
 
--- =====================================================================
--- Vinculación de versión actual y views (views se crean con el schema)
--- =====================================================================
--- Marcar la versión 1 como vigente en la tabla version_actual
-insert into public.version_actual (id_version)
-select id_version from public.version_cuestionario where numero_version = 1
-on conflict (id_version) do nothing;
-
--- =====================================================================
--- FIN DEL SEED TiDB
--- =====================================================================
+insert into version_actual (id_version)
+select id_version from version_cuestionario where numero_version=1
+and not exists (select 1 from version_actual va where va.id_version = version_cuestionario.id_version);

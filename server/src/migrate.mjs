@@ -22,8 +22,9 @@ async function runFile(pool, file) {
   // Split simple: by semicolon at end of line; good enough for our schema/seed
   const statements = sql
     .split(/;\s*\n/)
-    .map((s) => s.trim())
-    .filter((s) => s && !s.startsWith('--'));
+    .map((s) => s.trim().replace(/^(\s*--[^\n]*\n)+/gm,'').trim())
+    .map((s) => s.replace(/^--.*$/gm,'').trim())
+    .filter((s) => s.length > 0);
   for (const st of statements) {
     await pool.query(st);
   }
@@ -39,6 +40,7 @@ async function main() {
     await conn.ping();
     conn.release();
     console.log('Conexión TiDB: OK (credenciales no mostradas)');
+    await pool.query("SET NAMES utf8mb4 COLLATE utf8mb4_0900_ai_ci");
   } catch (e) {
     console.error('Conexión TiDB: FALLÓ -', maskError(e));
     process.exit(1);
