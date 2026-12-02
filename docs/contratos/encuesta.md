@@ -1,104 +1,141 @@
-# Contrato: encuesta del alumno
+# Contrato: encuesta del alumno (anónima)
 
-Base: `/api/encuestas`. Todas las respuestas usan JSON y los identificadores son `number`.
-Todas las rutas requieren `Authorization: Bearer <token>` y el rol `ALUMNO`. El backend obtiene
-el grupo y la identidad de la cuenta autenticada; el cliente nunca envía la identidad del alumno.
-El borrador es local (`localStorage`) y no forma parte de este contrato HTTP.
+El alumno **no tiene cuenta**. Entra con la clave de su grupo y solo mientras exista una
+sesión vigente. Todo el flujo pasa por tres funciones RPC; `anon` no puede leer tablas.
 
-## GET `/api/encuestas/formulario`
+## Identidad anónima
 
-Request: sin cuerpo. Devuelve el formulario completo de una sola pantalla: grupo, sesiones abiertas
-(una por profesor y materia) y preguntas activas.
+- **Huella del dispositivo:** UUID generado en el navegador y guardado en
+  `localStorage` (`eval-docente-dispositivo`). El servidor guarda su `md5` en
+  `participacion.huella` y aplica `unique (id_sesion, huella)`.
+- **Token de participación:** UUID devuelto por `fn_entrar_sesion` y guardado en
+  `sessionStorage` (`eval-docente-token`). Permite recargar sin perder el avance.
+- **Código de participación:** `grupo_numero` (`GTI171_1`, `GTI171_2`, …). El consecutivo
+  se reinicia con cada sesión.
 
-Response 200:
+No se guarda nombre, matrícula, correo ni ningún dato del alumno.
+
+## `fn_entrar_sesion(p_clave text, p_huella text)`
+
+### Request
+
+```json
+{ "p_clave": "GTI171", "p_huella": "8f14e45f-ea4b-4c8b-9d1e-..." }
+```
+
+### Response exitosa
 
 ```json
 {
-  "grupoClave": "GSI0252",
-  "sesiones": [
-    {
-      "sesionId": 101,
-      "profesorId": 12,
-      "profesorNombre": "Ana Torres",
-      "materiaId": 8,
-      "materiaNombre": "Bases de Datos"
-    }
+  "ok": true,
+  "codigo": "OK",
+  "token": "uuid",
+  "numero": 1,
+  "participacion": "GTI171_1",
+  "grupo": "GTI171",
+  "num_alumnos": 32,
+  "sesion": { "id_sesion": 12, "inicio": "...", "fin": "..." },
+  "formulario": {
+    "sesiones": [
+      { "id_imparticion": 41, "profesor": "Ana Torres", "materia": "Base de Datos en la Nube" }
+    ],
+    "preguntas": [
+      { "id_pregunta": 7, "numero": 1, "texto": "El profesor explica con claridad" }
+    ]
+  }
+}
+```
+
+### Códigos de rechazo
+
+| Código | Mensaje |
+| --- | --- |
+| `SIN_GRUPO` | «Escribe la clave de tu grupo.» |
+| `DISPOSITIVO_INVALIDO` | «No pudimos identificar este dispositivo. Recarga la página.» |
+| `GRUPO_INEXISTENTE` | «La clave del grupo no existe.» |
+| `SIN_SESION` | «No hay una evaluación activa para el grupo GTI171 en este momento.» |
+| `YA_ENVIADA` | «Ya enviaste la evaluación desde este dispositivo.» |
+
+Si la sesión está `programada` y el horario ya comenzó, la función la abre.
+
+## `fn_participacion(p_token uuid)`
+
+Devuelve el mismo bloque anterior más:
+
+```json
+{ "enviada": false, "sesion_abierta": true }
+```
+
+`TOKEN_INVALIDO` indica que el enlace ya no sirve y obliga a volver a entrar con la clave.
+
+## `fn_enviar_encuesta(p_token, p_respuestas, p_comentarios)`
+
+### Request
+
+```json
+{
+  "p_token": "uuid",
+  "p_respuestas": [
+    { "id_imparticion": 41, "id_pregunta": 7, "puntuacion": 9 }
   ],
-  "preguntas": [
-    { "id": 1, "codigo": "P1", "texto": "El profesor explica con claridad", "orden": 1 }
+  "p_comentarios": [
+    { "id_imparticion": 41, "texto": "Comentario opcional" }
   ]
 }
 ```
 
-`grupoClave` puede ser cadena vacía. Si no hay sesiones abiertas, `sesiones` y `preguntas` llegan
-vacías. Errores: 401 si no hay sesión, 403 si el rol no es `ALUMNO`. La respuesta no incluye
-promedios, respuestas individuales, comentarios de otras personas ni datos del alumno.
+### Reglas
 
-## GET `/api/encuestas/sesiones/{sesionId}/abierta`
+- Debe haber **una respuesta por cada par impartición × pregunta** del formulario
+  (`preguntas × imparticiones activas`).
+- `puntuacion` entero entre 1 y 10.
+- Los ids deben pertenecer al grupo y al cuestionario de la sesión.
+- Comentarios: máximo 500 caracteres y uno por impartición; vacío se ignora.
+- Todas las validaciones ocurren antes de escribir: si algo falla, no se inserta ninguna
+  respuesta ni comentario.
+- Después de enviar, `participacion.enviada_en` queda fijado y el token no acepta cambios.
 
-Request: `sesionId` en la ruta, sin cuerpo. Se usa al cargar, de forma periódica y antes de enviar
-para detectar cierres durante el llenado.
+### Códigos
 
-Response 200 (JSON booleano):
+| Código | Significado |
+| --- | --- |
+| `ENVIADA` | Registro correcto; incluye `respuestas`. |
+| `YA_ENVIADA` | Reenvío idempotente: no duplica datos. |
+| `SESION_CERRADA` | La ventana ya cerró; no se registró nada. |
+| `RESPUESTAS_INCOMPLETAS` | Falta alguna calificación. |
+| `RESPUESTAS_INVALIDAS` | Respuestas repetidas o ajenas a la sesión. |
+| `PUNTUACION_INVALIDA` | Valor fuera de 1–10. |
+| `COMENTARIO_LARGO` | Texto de más de 500 caracteres. |
+| `COMENTARIO_DUPLICADO` | Más de un comentario por profesor. |
+| `COMENTARIO_INVALIDO` | Comentario para un profesor ajeno al grupo. |
+| `SIN_FORMULARIO` | La sesión no tiene preguntas o profesores. |
+| `TOKEN_INVALIDO` | Token inexistente. |
 
-```json
-true
-```
+## Borrador local
 
-Errores: 400 si `sesionId` no es un entero positivo, 401/403 por autenticación o rol, 404 si la
-sesión no existe o no pertenece al grupo del alumno. Una sesión cerrada devuelve `false`, nunca 404.
-
-## POST `/api/encuestas/envio`
-
-Envío atómico de N encuestas: una por cada `sesionId` (sesión/profesor/materia). Se registran todas
-o ninguna en una sola transacción. No se aceptan datos de identidad del alumno.
-
-Request:
+El avance se guarda en `localStorage` bajo `eval-docente-borrador-<token>`:
 
 ```json
 {
-  "idempotenciaClave": "7f2c9c5e-6b1d-4a3f-9d22-0c8b5a1e4f77",
-  "calificaciones": [
-    { "sesionId": 101, "preguntaId": 1, "valor": 9 },
-    { "sesionId": 101, "preguntaId": 2, "valor": 8 },
-    { "sesionId": 102, "preguntaId": 1, "valor": 10 },
-    { "sesionId": 102, "preguntaId": 2, "valor": 9 }
-  ],
-  "comentarios": [
-    { "sesionId": 101, "texto": "Comentario opcional" }
-  ]
+  "respuestas": { "41:7": 9 },
+  "comentarios": { "41": "texto" },
+  "guardadoEn": "2026-12-01T18:22:00.000Z"
 }
 ```
 
-Reglas del request:
+Se limpia al enviar o al salir. No se comparte con otros dispositivos.
 
-- `idempotenciaClave`: UUID de un solo uso generado por el cliente. Un reenvío con la misma clave y
-  el mismo cuerpo no duplica las encuestas; con la misma clave y cuerpo distinto se rechaza.
-- `calificaciones`: entero `valor` entre 1 y 10; debe existir una calificación por cada par
-  `sesionId`/`preguntaId` del formulario. Ids duplicados se rechazan.
-- `comentarios`: opcional, máximo 500 caracteres, texto plano; como máximo uno por `sesionId`.
-- Los `sesionId` deben estar abiertos y pertenecer al grupo del alumno autenticado.
+## Pantalla
 
-Response 201:
+`/evaluacion` es pública:
 
-```json
-{ "encuestasRegistradas": 2 }
-```
+1. Entrada con la clave del grupo.
+2. Tabla de calificaciones: cada fila es un profesor y cada columna una pregunta (P1…P12).
+3. Un comentario opcional por profesor, con contador de 500 caracteres.
+4. Envío con confirmación; no se muestra ningún resultado al alumno.
+5. Verificación periódica (20 s y al volver a la pestaña) del estado de la sesión.
 
-La respuesta pública solo contiene el número de encuestas registradas. No incluye calificaciones
-individuales, comentarios, nombres, claves ni identificadores del alumno, ni promedios ni
-resultados.
+## Privacidad
 
-Errores: 400 si faltan calificaciones, el rango es inválido o el cuerpo excede 500 caracteres por
-comentario; 401/403 por autenticación o rol; 404 si alguna sesión no existe o no pertenece al grupo;
-409 si la sesión está cerrada o la clave de idempotencia ya fue usada con otro cuerpo.
-
-## Reglas de privacidad y seguridad
-
-- El servicio persiste las calificaciones y comentarios sin vincularlos a la cuenta del alumno; la
-  pertenencia al grupo se valida en el servidor a partir del token.
-- Las respuestas públicas de todos los endpoints de encuesta se limitan a los formatos anteriores.
-  Los reportes con promedios y comentarios son recursos distintos y no accesibles desde `/encuesta`.
-- La clave de idempotencia se consume una sola vez y no se almacena en el borrador del navegador.
-- Ningún endpoint acepta ni devuelve `alumnoId`, nombre, clave, correo ni fecha de envío del alumno.
-- Los comandos y errores se registran sin datos personales ni calificaciones individuales.
+- El alumno nunca ve promedios, respuestas de otros ni comentarios.
+- Los reportes son exclusivos del administrador.

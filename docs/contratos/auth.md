@@ -1,53 +1,67 @@
 # Contrato: autenticación
 
-Base: `/api/auth`. Todas las respuestas usan JSON. Los ids son `number`.
+La autenticación del panel usa **Supabase Auth** con correo y contraseña. No existen cuentas de
+alumno ni de profesor.
 
-## POST `/auth/login`
+## Inicio de sesión
 
-Request:
-
-```json
-{ "clave": "ABC123", "contrasena": "********" }
+```ts
+await supabase.auth.signInWithPassword({ email, password });
 ```
 
-Response 200:
+Tras autenticar, el front consulta el perfil:
 
-```json
-{
-  "token": "string",
-  "usuario": {
-    "id": 1,
-    "clave": "ABC123",
-    "nombre": "string",
-    "rol": "ALUMNO | PROFESOR | ADMIN",
-    "grupoId": 0
-  },
-  "expiraEn": "2026-01-01T12:00:00.000Z"
-}
+```ts
+supabase
+  .from('admin_perfil')
+  .select('id, nombre, activo')
+  .eq('id', user.id)
+  .eq('activo', true)
+  .maybeSingle();
 ```
 
-Errores: 400 si el formato de clave o contraseña es inválido, 401 si las credenciales no son válidas, 423 si hay bloqueo temporal. El mensaje de error debe ser genérico: `Clave o contraseña incorrectas`.
+Si no hay perfil activo, el front cierra la sesión y muestra:
 
-## POST `/auth/logout`
+> Esta cuenta no tiene perfil de administrador activo.
 
-Request: vacío. Response 204. Invalida el token de la sesión actual.
+## Restauración
 
-## GET `/auth/perfil`
+`AuthService.init()` lee la sesión persistida (`getSession`), valida el perfil y expone:
 
-Request: token en `Authorization: Bearer <token>`. Response 200 con el objeto `usuario` descrito arriba.
+- `usuario()`: `AdminPerfil | null`.
+- `isAuthenticated()`: `boolean`.
+- `cargando()`: `boolean`.
 
-## POST `/auth/cambiar-contrasena`
+`app.config.ts` ejecuta `init()` con `provideAppInitializer`.
 
-Request:
+## Guardas
 
-```json
-{ "actual": "********", "nueva": "********" }
+| Guarda | Comportamiento |
+| --- | --- |
+| `adminGuard` | Exige sesión y perfil activo. Si no, redirige a `/login?returnUrl=...`. |
+| `loginGuard` | Si ya hay administrador, redirige a `/app/resultados`. |
+
+## Cierre de sesión
+
+```ts
+await supabase.auth.signOut();
 ```
 
-Response 204. La contraseña nunca se devuelve ni se registra en logs.
+## Crear el primer administrador
+
+1. Crear el usuario en **Supabase → Authentication → Users**.
+2. Ejecutar en el SQL Editor:
+
+```sql
+select public.fn_promover_admin('correo@universidad.edu.mx');
+```
+
+`fn_promover_admin` inserta o reactiva la fila en `admin_perfil`. No está expuesta a
+`anon` ni a `authenticated`.
 
 ## Reglas de seguridad
 
-- El token se mantiene en memoria o cookie HttpOnly; el front no lo escribe en `localStorage`.
-- El rol y el alcance de datos los decide el backend a partir de la cuenta autenticada.
-- El front no envía identificadores de profesor para consultar resultados propios.
+- La publishable key solo permite lo que permiten las políticas RLS.
+- `anon` no puede leer tablas; el alumno únicamente ejecuta RPC.
+- El rol y el alcance se derivan de `auth.uid()` y `admin_perfil`, nunca del cliente.
+- La contraseña no se registra en logs ni se devuelve.

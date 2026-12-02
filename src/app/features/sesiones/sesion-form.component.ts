@@ -1,23 +1,17 @@
-import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
-import { MatToolbarModule } from '@angular/material/toolbar';
 import { Router, RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
-import { CATALOGOS_API, CUESTIONARIOS_API, SESIONES_API } from '../../core/api/api.tokens';
-import { SelectOption } from '../../core/models/api.models';
-import { Cuestionario, ImparticionDetalle, SesionInput } from '../../core/models/domain.models';
+import { CatalogosService } from '../../core/data/catalogos.service';
+import { CuestionariosService } from '../../core/data/cuestionarios.service';
+import { SesionesService } from '../../core/data/sesiones.service';
+import { Grupo } from '../../core/models/domain.models';
 import { NotificationService } from '../../core/services/notification.service';
-import { crearRelojServidor, fechaHora, formatearHora, mensajeApi, validarPeriodo } from './sesiones.helpers';
+import { LoaderComponent } from '../../shared/components/loader.component';
+import { fechaHora, validarPeriodo } from './sesiones.helpers';
 
-type FormularioIndividual = FormGroup<{
-  imparticionId: FormControl<number | null>;
-  cuestionarioId: FormControl<number | null>;
+type FormularioSesion = FormGroup<{
+  id_grupo: FormControl<number>;
+  id_cuestionario: FormControl<number>;
   inicioFecha: FormControl<string>;
   inicioHora: FormControl<string>;
   finFecha: FormControl<string>;
@@ -26,75 +20,70 @@ type FormularioIndividual = FormGroup<{
 
 @Component({
   selector: 'app-sesion-form',
-  imports: [
-    ReactiveFormsModule,
-    RouterLink,
-    MatToolbarModule,
-    MatCardModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatSelectModule,
-    MatButtonModule,
-  ],
+  imports: [ReactiveFormsModule, RouterLink, LoaderComponent],
   template: `
-    <mat-toolbar class="cabecera">
-      <span>Nueva sesión de evaluación</span>
-      <span class="cabecera__espacio"></span>
-      <a mat-stroked-button routerLink="/app/sesiones">Volver al listado</a>
-    </mat-toolbar>
+    <header class="page-header">
+      <div>
+        <h1>Nueva sesión de evaluación</h1>
+        <p>La sesión abre la encuesta de todos los profesores del grupo durante el horario indicado.</p>
+      </div>
+      <a class="btn btn--ghost" routerLink="/app/sesiones">Volver al listado</a>
+    </header>
 
-    <main class="contenido">
-      <form class="card" [formGroup]="form" (ngSubmit)="enviar()" aria-label="Formulario de nueva sesión">
-        <h2>Impartición y cuestionario</h2>
+    @if (cargando()) {
+      <app-loader label="Cargando grupos y cuestionarios…" />
+    } @else {
+      <form class="card" [formGroup]="form" (ngSubmit)="enviar()" novalidate>
+        <h2>Grupo y cuestionario</h2>
         <div class="grid grid--2">
-          <mat-form-field appearance="outline">
-            <mat-label>Impartición</mat-label>
-            <mat-select formControlName="imparticionId">
-              <mat-option [value]="null">Selecciona una impartición</mat-option>
-              @for (opcion of opcionesImparticion(); track opcion.value) {
-                <mat-option [value]="opcion.value">{{ opcion.label }}</mat-option>
+          <div class="field">
+            <label for="sesion-grupo">Grupo</label>
+            <select id="sesion-grupo" formControlName="id_grupo">
+              <option [ngValue]="0">Selecciona un grupo</option>
+              @for (grupo of grupos(); track grupo.id_grupo) {
+                <option [ngValue]="grupo.id_grupo">{{ grupo.clave }} · {{ grupo.num_alumnos }} alumnos</option>
               }
-            </mat-select>
-            @if (form.controls.imparticionId.hasError('required')) {
-              <mat-error>Selecciona una impartición.</mat-error>
-            }
-          </mat-form-field>
+            </select>
+          </div>
 
-          <mat-form-field appearance="outline">
-            <mat-label>Cuestionario</mat-label>
-            <mat-select formControlName="cuestionarioId">
-              <mat-option [value]="null">Selecciona un cuestionario</mat-option>
-              @for (opcion of opcionesCuestionario(); track opcion.value) {
-                <mat-option [value]="opcion.value">{{ opcion.label }}</mat-option>
+          <div class="field">
+            <label for="sesion-cuestionario">Cuestionario</label>
+            <select id="sesion-cuestionario" formControlName="id_cuestionario">
+              <option [ngValue]="0">Selecciona un cuestionario</option>
+              @for (cuestionario of cuestionarios(); track cuestionario.id_cuestionario) {
+                <option [ngValue]="cuestionario.id_cuestionario">
+                  {{ cuestionario.nombre }} · versión {{ cuestionario.version }}
+                </option>
               }
-            </mat-select>
-            @if (form.controls.cuestionarioId.hasError('required')) {
-              <mat-error>Selecciona un cuestionario.</mat-error>
-            }
-          </mat-form-field>
+            </select>
+          </div>
         </div>
 
-        <h2>Horario de la sesión</h2>
+        @if (!cuestionarios().length) {
+          <p class="notice notice--warning">
+            No hay un cuestionario activo. Activa uno en la sección Cuestionarios antes de crear sesiones.
+          </p>
+        }
+
+        <h2>Horario de la ventana</h2>
         <div class="grid grid--4">
-          <mat-form-field appearance="outline">
-            <mat-label>Fecha de inicio</mat-label>
-            <input matInput type="date" formControlName="inicioFecha" />
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Hora de inicio</mat-label>
-            <input matInput type="time" formControlName="inicioHora" />
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Fecha de fin</mat-label>
-            <input matInput type="date" formControlName="finFecha" />
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Hora de fin</mat-label>
-            <input matInput type="time" formControlName="finHora" />
-          </mat-form-field>
+          <div class="field">
+            <label for="sesion-inicio-fecha">Fecha de inicio</label>
+            <input id="sesion-inicio-fecha" type="date" formControlName="inicioFecha" />
+          </div>
+          <div class="field">
+            <label for="sesion-inicio-hora">Hora de inicio</label>
+            <input id="sesion-inicio-hora" type="time" formControlName="inicioHora" />
+          </div>
+          <div class="field">
+            <label for="sesion-fin-fecha">Fecha de fin</label>
+            <input id="sesion-fin-fecha" type="date" formControlName="finFecha" />
+          </div>
+          <div class="field">
+            <label for="sesion-fin-hora">Hora de fin</label>
+            <input id="sesion-fin-hora" type="time" formControlName="finHora" />
+          </div>
         </div>
-
-        <p class="reloj" aria-live="polite">Hora del servidor: {{ horaTexto() }}</p>
 
         @if (form.hasError('periodoInvalido')) {
           <p class="notice notice--warning">La fecha y hora de fin deben ser posteriores a las de inicio.</p>
@@ -102,128 +91,138 @@ type FormularioIndividual = FormGroup<{
         @if (error()) {
           <p class="notice notice--danger" role="alert">{{ error() }}</p>
         }
-        @if (cargando()) {
-          <p class="notice" role="status">Cargando catálogos…</p>
-        }
 
         <div class="acciones">
-          <button mat-flat-button type="submit" [disabled]="cargando() || guardando()">Crear sesión</button>
+          <a class="btn btn--ghost" routerLink="/app/sesiones">Cancelar</a>
+          <button type="submit" class="btn" [disabled]="guardando()">
+            {{ guardando() ? 'Creando…' : 'Crear sesión' }}
+          </button>
         </div>
       </form>
-    </main>
+    }
   `,
   styles: [
     `
-      .cabecera { background: #1f3a5f; color: #fff; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-      .cabecera__espacio { flex: 1 1 auto; }
-      .contenido { max-width: 900px; margin: 0 auto; padding: 1.25rem; }
-      h2 { font-size: 16px; margin: 1rem 0; }
-      .reloj { font-size: 13px; color: var(--text-muted); }
-      .acciones { display: flex; justify-content: flex-end; margin-top: 1rem; }
-      .notice { margin-top: 0.75rem; }
-      @media (max-width: 600px) { .contenido { padding: 0.75rem; } }
+      h2 { font-size: 18px; margin: 0 0 16px; }
+      h2 + .grid { margin-bottom: 24px; }
+      .acciones { display: flex; justify-content: flex-end; gap: 12px; margin-top: 8px; }
+      @media (max-width: 700px) { .acciones { flex-direction: column-reverse; } }
     `,
   ],
 })
 export class SesionFormComponent implements OnInit {
-  private readonly api = inject(SESIONES_API);
-  private readonly catalogosApi = inject(CATALOGOS_API);
-  private readonly cuestionariosApi = inject(CUESTIONARIOS_API);
-  private readonly notificacion = inject(NotificationService);
+  private readonly sesiones = inject(SesionesService);
+  private readonly catalogos = inject(CatalogosService);
+  private readonly cuestionariosServicio = inject(CuestionariosService);
   private readonly router = inject(Router);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly notifications = inject(NotificationService);
 
-  readonly ahoraMs = crearRelojServidor(this.api, this.destroyRef);
-  readonly form: FormularioIndividual = new FormGroup(
-    {
-      imparticionId: new FormControl<number | null>(null, Validators.required),
-      cuestionarioId: new FormControl<number | null>(null, Validators.required),
-      inicioFecha: new FormControl('', { nonNullable: true, validators: Validators.required }),
-      inicioHora: new FormControl('', { nonNullable: true, validators: Validators.required }),
-      finFecha: new FormControl('', { nonNullable: true, validators: Validators.required }),
-      finHora: new FormControl('', { nonNullable: true, validators: Validators.required }),
-    },
-    { validators: validarPeriodo },
-  );
-
-  readonly imparticiones = signal<ImparticionDetalle[]>([]);
-  readonly cuestionarios = signal<Cuestionario[]>([]);
+  readonly grupos = signal<Grupo[]>([]);
+  readonly cuestionarios = signal<{ id_cuestionario: number; nombre: string; version: number }[]>([]);
   readonly cargando = signal(true);
   readonly guardando = signal(false);
   readonly error = signal('');
 
-  readonly opcionesImparticion = computed(() =>
-    this.imparticiones()
-      .filter((imparticion) => imparticion.activo)
-      .map<SelectOption>((imparticion) => ({
-        value: imparticion.id,
-        label: `${imparticion.grupo} · ${imparticion.materia} · ${imparticion.profesor}`,
-      })),
-  );
+  readonly hayCuestionario = computed(() => this.cuestionarios().length > 0);
 
-  readonly opcionesCuestionario = computed(() =>
-    this.cuestionarios().map<SelectOption>((cuestionario) => ({
-      value: cuestionario.id,
-      label: `${cuestionario.nombre} · versión ${cuestionario.version} · ${cuestionario.estado}`,
-    })),
+  readonly form: FormularioSesion = new FormGroup(
+    {
+      id_grupo: new FormControl(0, { nonNullable: true, validators: [Validators.min(1)] }),
+      id_cuestionario: new FormControl(0, { nonNullable: true, validators: [Validators.min(1)] }),
+      inicioFecha: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+      inicioHora: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+      finFecha: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+      finHora: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    },
+    { validators: validarPeriodo },
   );
 
   ngOnInit(): void {
-    forkJoin({
-      imparticiones: this.catalogosApi.imparticiones({ pageSize: 500 }),
-      cuestionarios: this.cuestionariosApi.listarCuestionarios({ pageSize: 500 }),
-    })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (catalogos) => {
-          this.imparticiones.set(catalogos.imparticiones.items);
-          this.cuestionarios.set(catalogos.cuestionarios.items);
-          this.cargando.set(false);
-        },
-        error: (error: unknown) => {
-          this.error.set(mensajeApi(error, 'No se pudieron cargar los catálogos.'));
-          this.cargando.set(false);
-        },
-      });
+    this.form.patchValue(this.periodoInicial());
+    void this.cargar();
   }
 
-  horaTexto(): string {
-    return formatearHora(this.ahoraMs());
+  private periodoInicial(): {
+    inicioFecha: string;
+    inicioHora: string;
+    finFecha: string;
+    finHora: string;
+  } {
+    const ahora = new Date();
+    const fin = new Date(ahora.getTime() + 60 * 60 * 1000);
+    return {
+      inicioFecha: this.fechaLocal(ahora),
+      inicioHora: this.horaLocal(ahora),
+      finFecha: this.fechaLocal(fin),
+      finHora: this.horaLocal(fin),
+    };
   }
 
-  enviar(): void {
+  private fechaLocal(fecha: Date): string {
+    const mes = `${fecha.getMonth() + 1}`.padStart(2, '0');
+    const dia = `${fecha.getDate()}`.padStart(2, '0');
+    return `${fecha.getFullYear()}-${mes}-${dia}`;
+  }
+
+  private horaLocal(fecha: Date): string {
+    const horas = `${fecha.getHours()}`.padStart(2, '0');
+    const minutos = `${fecha.getMinutes()}`.padStart(2, '0');
+    return `${horas}:${minutos}`;
+  }
+
+  private async cargar(): Promise<void> {
+    this.cargando.set(true);
+    this.error.set('');
+    try {
+      const [grupos, cuestionarios] = await Promise.all([
+        this.catalogos.grupos(false),
+        this.cuestionariosServicio.listar('activo'),
+      ]);
+      this.grupos.set(grupos);
+      this.cuestionarios.set(
+        cuestionarios.map((cuestionario) => ({
+          id_cuestionario: cuestionario.id_cuestionario,
+          nombre: cuestionario.nombre,
+          version: cuestionario.version,
+        })),
+      );
+      const activo = cuestionarios[0];
+      if (activo) {
+        this.form.controls.id_cuestionario.setValue(activo.id_cuestionario);
+      }
+    } catch (error) {
+      this.error.set(error instanceof Error ? error.message : 'No fue posible cargar los catálogos.');
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  async enviar(): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.notificacion.warning('Revisa los campos marcados antes de continuar.');
+      this.error.set('Selecciona el grupo, el cuestionario y un horario válido.');
       return;
     }
+
     const valores = this.form.getRawValue();
-    if (valores.imparticionId === null || valores.cuestionarioId === null) {
-      this.notificacion.warning('Selecciona la impartición y el cuestionario.');
-      return;
-    }
-    const input: SesionInput = {
-      imparticionId: valores.imparticionId,
-      cuestionarioId: valores.cuestionarioId,
-      inicio: fechaHora(valores.inicioFecha, valores.inicioHora),
-      fin: fechaHora(valores.finFecha, valores.finHora),
-    };
+    const inicio = new Date(fechaHora(valores.inicioFecha, valores.inicioHora));
+    const fin = new Date(fechaHora(valores.finFecha, valores.finHora));
+
     this.guardando.set(true);
     this.error.set('');
-    this.api
-      .crearSesion(input)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (sesion) => {
-          this.guardando.set(false);
-          this.notificacion.success('La sesión se creó correctamente.');
-          void this.router.navigate(['/app/sesiones', sesion.id]);
-        },
-        error: (error: unknown) => {
-          this.guardando.set(false);
-          this.error.set(mensajeApi(error, 'No se pudo crear la sesión. Inténtalo de nuevo.'));
-          this.notificacion.error(this.error());
-        },
+    try {
+      const id = await this.sesiones.crear({
+        id_grupo: valores.id_grupo,
+        id_cuestionario: valores.id_cuestionario,
+        inicio: inicio.toISOString(),
+        fin: fin.toISOString(),
       });
+      this.notifications.success('La sesión se creó correctamente.');
+      await this.router.navigate(['/app/sesiones', id]);
+    } catch (error) {
+      this.error.set(error instanceof Error ? error.message : 'No fue posible crear la sesión.');
+    } finally {
+      this.guardando.set(false);
+    }
   }
 }

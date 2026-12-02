@@ -1,95 +1,64 @@
 # Contrato: cuestionarios
 
-Base: `/api/cuestionarios`. Todas las respuestas usan JSON y los identificadores son `number`.
+Solo el administrador autenticado. Un cuestionario es la versión del instrumento; sus
+preguntas se numeran automáticamente y se responden con enteros de 1 a 10.
 
-## GET `/api/cuestionarios`
+## Tablas
 
-Lista paginada de cuestionarios.
+### `cuestionario`
 
-Query string: `page`, `pageSize`, `busqueda`, `orden`, `direccion` (`asc` | `desc`), `estado` (`BORRADOR` | `ACTIVO` | `ARCHIVADO`).
+| Campo | Tipo | Notas |
+| --- | --- | --- |
+| `id_cuestionario` | integer | Identidad. |
+| `nombre` | text | Único por versión. |
+| `version` | integer | Entero positivo. |
+| `estado` | text | `borrador`, `activo` o `archivado`. |
+| `creado_en` | timestamptz | Auditoría. |
 
-Response 200:
+### `pregunta`
 
-```json
-{
-  "items": [
-    {
-      "id": 1,
-      "nombre": "string",
-      "version": 1,
-      "estado": "BORRADOR",
-      "usadoEnSesion": false,
-      "preguntas": [
-        { "id": 10, "codigo": "P1", "texto": "string", "orden": 1 }
-      ]
-    }
-  ],
-  "total": 1,
-  "page": 1,
-  "pageSize": 10
-}
-```
+| Campo | Tipo | Notas |
+| --- | --- | --- |
+| `id_pregunta` | integer | Identidad. |
+| `id_cuestionario` | integer | FK con `on delete cascade`. |
+| `numero` | integer | Único dentro del cuestionario. |
+| `texto` | text | Texto de la pregunta. |
 
-## GET `/api/cuestionarios/{id}`
+Restricción: `unique (id_cuestionario, numero)`.
 
-Response 200 con un objeto `Cuestionario` como el de la lista. Response 404 si no existe.
+## Reglas
 
-## POST `/api/cuestionarios`
+- Al crear una sesión solo se ofrece el cuestionario **activo**. Puede haber más de uno
+  activo, pero la interfaz toma el de mayor versión.
+- El cuestionario oficial tiene **12 preguntas**; el formulario del alumno repite esas 12
+  preguntas por cada profesor del grupo.
+- Las preguntas de un cuestionario con respuestas registradas no se pueden reemplazar:
+  la FK de `respuesta.id_pregunta` lo impide. En ese caso se duplica el cuestionario como
+  nueva versión.
 
-Crea la cabecera del cuestionario.
+## Operaciones del front (`CuestionariosService`)
 
-Request:
+| Método | Supabase |
+| --- | --- |
+| `listar(estado?)` | `cuestionario` con `preguntas:pregunta(...)` ordenadas por número |
+| `obtener(id)` | Igual, filtrado por `id_cuestionario` |
+| `crear({ nombre, version, estado, preguntas })` | `insert` de cabecera + `insert` de preguntas |
+| `actualizar(id, { nombre, version, estado, preguntas })` | `update` de cabecera, `delete` de preguntas e `insert` de las nuevas |
+| `cambiarEstado(id, estado)` | `update { estado }` |
+| `activo()` | Primer cuestionario `activo` por versión descendente |
 
-```json
-{ "nombre": "string", "version": 1, "estado": "BORRADOR" }
-```
+Si el `insert` de preguntas falla durante la creación, el front elimina la cabecera para no
+dejar un cuestionario vacío.
 
-`estado` es opcional; si se omite, el backend asigna `BORRADOR`.
+## Errores esperados
 
-Response 201 con el `Cuestionario` creado, `usadoEnSesion: false` y `preguntas: []`.
+| Situación | Mensaje |
+| --- | --- |
+| Nombre repetido para la misma versión | «El registro ya existe.» |
+| Editar preguntas con respuestas | «No se pueden modificar las preguntas: el cuestionario ya tiene respuestas registradas.» |
 
-## PUT `/api/cuestionarios/{id}`
+## Pantallas
 
-Guarda la cabecera y reemplaza todas las preguntas del cuestionario.
-
-Request:
-
-```json
-{
-  "nombre": "string",
-  "version": 1,
-  "estado": "ACTIVO",
-  "preguntas": [
-    { "texto": "string", "orden": 1 },
-    { "texto": "string", "orden": 2 }
-  ]
-}
-```
-
-Response 200 con el `Cuestionario` actualizado. El backend asigna los `id` de las preguntas y genera `codigo` con el formato `P{orden}`.
-
-Validaciones del backend: `nombre` obligatorio; `version` entero mayor o igual a 1; `texto` obligatorio con máximo 300 caracteres después de recortar espacios; no se permiten textos repetidos en el mismo cuestionario (comparación sin distinción de mayúsculas); `orden` empieza en 1 y es consecutivo. Errores de validación: 400.
-
-## POST `/api/cuestionarios/{id}/duplicar`
-
-Crea una copia como nueva versión.
-
-Request: vacío.
-
-Response 201 con el nuevo `Cuestionario`: `version` igual a la original más uno, `estado` `BORRADOR`, `usadoEnSesion` `false`, nuevas preguntas con nuevos `id` y el mismo texto y orden.
-
-## PATCH `/api/cuestionarios/{id}/estado`
-
-Cambia el estado del cuestionario.
-
-Request:
-
-```json
-{ "estado": "ARCHIVADO" }
-```
-
-Response 200 con el `Cuestionario` actualizado.
-
-## Integridad histórica
-
-El backend debe rechazar con 409 cualquier modificación de un cuestionario cuyo `usadoEnSesion` sea `true`, incluidos `PUT /api/cuestionarios/{id}` y `PATCH /api/cuestionarios/{id}/estado`. El mensaje debe indicar que solo se permite duplicarlo para crear una nueva versión. `POST /api/cuestionarios/{id}/duplicar` sí debe estar permitido sobre cuestionarios en uso.
+- `/app/cuestionarios`: listado con estado, número de preguntas y acciones Activar/Archivar.
+- `/app/cuestionarios/nuevo` y `/app/cuestionarios/:id/editar`: editor con alta, baja y
+  reordenamiento de preguntas.

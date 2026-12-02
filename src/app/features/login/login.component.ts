@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -9,25 +9,36 @@ import { NotificationService } from '../../core/services/notification.service';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+  ],
   template: `
     <main class="login-page" id="contenido-principal">
-      <section class="login-card">
+      <section class="login-card" aria-labelledby="login-titulo">
         <p class="institucion">Universidad del Norte de Guanajuato</p>
-        <h1>Iniciar sesión</h1>
+        <h1 id="login-titulo">Acceso administrador</h1>
+        <p class="ayuda">
+          Solo el administrador tiene cuenta. Los profesores no entran al sistema y los alumnos
+          evalúan de forma anónima.
+        </p>
 
         <form [formGroup]="form" (ngSubmit)="ingresar()" novalidate>
           <mat-form-field appearance="outline">
-            <mat-label>Clave</mat-label>
+            <mat-label>Correo electrónico</mat-label>
             <input
               matInput
-              id="clave"
-              formControlName="clave"
+              id="email"
+              type="email"
+              formControlName="email"
               autocomplete="username"
-              maxlength="30"
+              inputmode="email"
             />
-            @if (form.controls.clave.touched && form.controls.clave.invalid) {
-              <mat-error>Ingresa una clave válida.</mat-error>
+            @if (form.controls.email.touched && form.controls.email.invalid) {
+              <mat-error>Escribe un correo válido.</mat-error>
             }
           </mat-form-field>
 
@@ -62,6 +73,12 @@ import { NotificationService } from '../../core/services/notification.service';
             {{ cargando() ? 'Validando…' : 'Entrar' }}
           </button>
         </form>
+
+        <div class="separador" aria-hidden="true"><span>o</span></div>
+
+        <a class="btn btn--ghost btn--block" routerLink="/evaluacion">
+          Soy alumno: entrar con la clave de mi grupo
+        </a>
       </section>
     </main>
   `,
@@ -75,7 +92,7 @@ import { NotificationService } from '../../core/services/notification.service';
         background: var(--bg);
       }
       .login-card {
-        width: min(400px, 100%);
+        width: min(440px, 100%);
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: var(--radius);
@@ -88,26 +105,36 @@ import { NotificationService } from '../../core/services/notification.service';
         color: var(--text-muted);
         text-align: center;
       }
-      h1 {
+      h1 { text-align: center; margin-bottom: 8px; }
+      .ayuda {
+        margin: 0 0 20px;
+        font-size: 14px;
+        color: var(--text-muted);
         text-align: center;
-        margin-bottom: 24px;
       }
-      form {
-        display: grid;
-        gap: 4px;
-      }
+      form { display: grid; gap: 4px; }
       .error {
         margin: 0 0 8px;
         color: var(--danger);
         font-size: 14px;
       }
-      .entrar {
-        height: 48px;
-        font-size: 16px;
-        font-weight: 700;
-        margin-top: 8px;
-      }
+      .entrar { height: 48px; font-size: 16px; font-weight: 700; margin-top: 8px; }
       mat-form-field { width: 100%; }
+      .separador {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 24px 0 16px;
+        color: var(--text-muted);
+        font-size: 13px;
+      }
+      .separador::before,
+      .separador::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: var(--border);
+      }
     `,
   ],
 })
@@ -123,34 +150,33 @@ export class LoginComponent {
   readonly error = signal('');
 
   readonly form = this.fb.nonNullable.group({
-    clave: ['', [Validators.required, Validators.pattern(/^[A-Za-z0-9._-]{3,30}$/)]],
-    contrasena: ['', [Validators.required, Validators.minLength(8)]],
+    email: ['', [Validators.required, Validators.email]],
+    contrasena: ['', [Validators.required]],
   });
 
   alternarContrasena(): void {
     this.mostrarContrasena.update((valor) => !valor);
   }
 
-  ingresar(): void {
+  async ingresar(): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
     this.error.set('');
     this.cargando.set(true);
-    const { clave, contrasena } = this.form.getRawValue();
-    this.auth.login(clave, contrasena).subscribe({
-      next: (sesion) => {
-        this.cargando.set(false);
-        this.auth.applySession(sesion);
-        this.notifications.success(`Bienvenido, ${sesion.usuario.nombre}.`);
-        const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-        void this.router.navigateByUrl(returnUrl && returnUrl !== '/login' ? returnUrl : this.auth.redirectPath);
-      },
-      error: (error: Error) => {
-        this.cargando.set(false);
-        this.error.set(error.message || 'Clave o contraseña incorrectas');
-      },
-    });
+    const { email, contrasena } = this.form.getRawValue();
+    try {
+      const perfil = await this.auth.login(email, contrasena);
+      this.notifications.success(`Bienvenido, ${perfil.nombre}.`);
+      const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+      const destino =
+        returnUrl && returnUrl.startsWith('/app') ? returnUrl : this.auth.redirectPath;
+      await this.router.navigateByUrl(destino);
+    } catch (error) {
+      this.error.set(error instanceof Error ? error.message : 'No fue posible iniciar sesión.');
+    } finally {
+      this.cargando.set(false);
+    }
   }
 }

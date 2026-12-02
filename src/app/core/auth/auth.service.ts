@@ -1,69 +1,89 @@
-import { inject, Injectable, signal } from '@angular/core';
-import { Observable } from 'rxjs';
-import { AUTH_API } from '../api/api.tokens';
-import { Role, SesionAutenticada, UsuarioAutenticado } from '../models/domain.models';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { AdminPerfil } from '../models/domain.models';
+import { mensajeError, SupabaseService } from '../services/supabase.service';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly api = inject(AUTH_API);
-  private readonly _usuario = signal<UsuarioAutenticado | null>(null);
-  private tokenValue: string | null = null;
-  private expiraEn = 0;
+  private readonly supabase = inject(SupabaseService);
+  private readonly _usuario = signal<AdminPerfil | null>(null);
+  private readonly _cargando = signal(true);
+  private inicializacion: Promise<void> | null = null;
 
   readonly usuario = this._usuario.asReadonly();
   readonly user = this.usuario;
-  readonly isAuthenticated = signal(false);
+  readonly cargando = this._cargando.asReadonly();
+  readonly isAuthenticated = computed(() => this._usuario() !== null);
+  readonly redirectPath = '/app/resultados';
 
-  login(clave: string, contrasena: string): Observable<SesionAutenticada> {
-    return this.api.login(clave, contrasena);
+  /** Restaura la sesión guardada y verifica el perfil de administrador. */
+  init(): Promise<void> {
+    this.inicializacion ??= this.restaurar();
+    return this.inicializacion;
   }
 
-  applySession(sesion: SesionAutenticada): void {
-    this.tokenValue = sesion.token;
-    this.expiraEn = new Date(sesion.expiraEn).getTime();
-    this._usuario.set(sesion.usuario);
-    this.isAuthenticated.set(true);
+  /** Espera a que termine la restauración inicial de sesión. */
+  async listo(): Promise<void> {
+    await this.init();
   }
 
-  logout(): void {
-    this.api.logout().subscribe();
-    this.limpiarSesion();
+  async login(email: string, password: string): Promise<AdminPerfil> {
+    const { data, error } = await this.supabase.client.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
+    if (error) {
+      throw new Error(mensajeError(error, 'Correo o contraseña incorrectos.'));
+    }
+    if (!data.user) {
+      throw new Error('No fue posible iniciar sesión.');
+    }
+
+    const perfil = await this.perfil(data.user.id);
+    if (!perfil) {
+      await this.supabase.client.auth.signOut();
+      throw new Error('Esta cuenta no tiene perfil de administrador activo.');
+    }
+    this._usuario.set(perfil);
+    return perfil;
   }
 
-  cambiarContrasena(actual: string, nueva: string): Observable<void> {
-    return this.api.cambiarContrasena(actual, nueva);
+  async logout(): Promise<void> {
+    await this.supabase.client.auth.signOut();
+    this._usuario.set(null);
   }
 
-  get token(): string | null {
-    if (this.tokenValue && Date.now() > this.expiraEn) {
-      this.limpiarSesion();
+  private async restaurar(): Promise<void> {
+    this._cargando.set(true);
+    try {
+      const { data } = await this.supabase.client.auth.getSession();
+      const user = data.session?.user;
+      if (!user) {
+        this._usuario.set(null);
+        return;
+      }
+      const perfil = await this.perfil(user.id);
+      if (!perfil) {
+        await this.supabase.client.auth.signOut();
+        this._usuario.set(null);
+        return;
+      }
+      this._usuario.set(perfil);
+    } finally {
+      this._cargando.set(false);
+    }
+  }
+
+  private async perfil(id: string): Promise<AdminPerfil | null> {
+    const { data, error } = await this.supabase.client
+      .from('admin_perfil')
+      .select('id, nombre, activo')
+      .eq('id', id)
+      .eq('activo', true)
+      .maybeSingle<AdminPerfil>();
+
+    if (error) {
       return null;
     }
-    return this.tokenValue;
-  }
-
-  hasRole(...roles: Role[]): boolean {
-    const usuario = this._usuario();
-    return !!usuario && roles.includes(usuario.rol);
-  }
-
-  get redirectPath(): string {
-    switch (this._usuario()?.rol) {
-      case 'ALUMNO':
-        return '/encuesta';
-      case 'PROFESOR':
-        return '/app/mis-resultados';
-      case 'ADMIN':
-        return '/app/catalogos';
-      default:
-        return '/login';
-    }
-  }
-
-  private limpiarSesion(): void {
-    this.tokenValue = null;
-    this.expiraEn = 0;
-    this._usuario.set(null);
-    this.isAuthenticated.set(false);
+    return data;
   }
 }
