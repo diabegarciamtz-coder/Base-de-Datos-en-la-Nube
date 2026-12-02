@@ -49,3 +49,5 @@ src/environments/supabase.config.ts
 .env.local
 .env.*.local
 !.env.example
+# Backups locales de migración
+db_backup/
