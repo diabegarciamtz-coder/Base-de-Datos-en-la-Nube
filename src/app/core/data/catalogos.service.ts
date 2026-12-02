@@ -213,4 +213,58 @@ export class CatalogosService {
       throw new Error(mensajeError(error));
     }
   }
+
+  async eliminarImparticion(id: number): Promise<void> {
+    const { error } = await this.cliente.from('imparticion').delete().eq('id_imparticion', id);
+    if (error) {
+      throw new Error(mensajeError(error));
+    }
+  }
+
+  async reasignarImparticion(
+    id: number,
+    input: { id_grupo: number; id_profesor: number; id_materia: number },
+  ): Promise<Imparticion> {
+    const { data, error } = await this.cliente
+      .from('imparticion')
+      .update({
+        id_grupo: input.id_grupo,
+        id_profesor: input.id_profesor,
+        id_materia: input.id_materia,
+        activo: true,
+      })
+      .eq('id_imparticion', id)
+      .select()
+      .single<Imparticion>();
+    if (error) {
+      throw new Error(mensajeError(error));
+    }
+    return data;
+  }
+
+  async asignacionExiste(id_grupo: number, id_profesor: number, id_materia: number): Promise<boolean> {
+    const { data, error } = await this.cliente
+      .from('imparticion')
+      .select('id_imparticion')
+      .eq('id_grupo', id_grupo)
+      .eq('id_profesor', id_profesor)
+      .eq('id_materia', id_materia)
+      .limit(1);
+    if (error) {
+      throw new Error(mensajeError(error));
+    }
+    return (data?.length ?? 0) > 0;
+  }
+
+  async tieneRespuestas(id_imparticion: number): Promise<boolean> {
+    const { data, error } = await this.cliente
+      .from('respuesta')
+      .select('id_participacion')
+      .eq('id_imparticion', id_imparticion)
+      .limit(1);
+    if (error) {
+      throw new Error(mensajeError(error));
+    }
+    return (data?.length ?? 0) > 0;
+  }
 }

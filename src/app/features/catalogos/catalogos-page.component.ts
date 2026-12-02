@@ -8,13 +8,14 @@ import {
   Profesor,
 } from '../../core/models/domain.models';
 import { NotificationService } from '../../core/services/notification.service';
+import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog.component';
 import { LoaderComponent } from '../../shared/components/loader.component';
 
 type Seccion = 'materias' | 'profesores' | 'grupos' | 'imparticiones';
 
 @Component({
   selector: 'app-catalogos-page',
-  imports: [ReactiveFormsModule, FormsModule, LoaderComponent],
+  imports: [ReactiveFormsModule, FormsModule, LoaderComponent, ConfirmDialogComponent],
   template: `
     <header class="page-header">
       <div>
@@ -263,6 +264,8 @@ type Seccion = 'materias' | 'profesores' | 'grupos' | 'imparticiones';
                       </span>
                     </td>
                     <td class="acciones">
+                      <button type="button" class="btn btn--ghost btn--sm" (click)="abrirReasignar(imparticion)">Reasignar</button>
+                      <button type="button" class="btn btn--danger btn--sm" (click)="abrirEliminar(imparticion)">Eliminar</button>
                       <button type="button" class="btn btn--ghost btn--sm" (click)="alternarImparticion(imparticion)">
                         {{ imparticion.activo ? 'Desactivar' : 'Activar' }}
                       </button>
@@ -292,6 +295,17 @@ type Seccion = 'materias' | 'profesores' | 'grupos' | 'imparticiones';
         position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
         overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
       }
+      .dialog-backdrop {
+        position: fixed; inset: 0; z-index: 1500; display: grid; place-items: center; padding: 1rem;
+        background: rgb(15 23 42 / 55%);
+      }
+      .dialog {
+        width: min(28rem, 100%); background: var(--surface); border-radius: 1rem;
+        padding: 1.5rem; box-shadow: var(--shadow-lg);
+      }
+      .dialog h2 { margin-top: 0; font-size: 1.15rem; }
+      .dialog p { color: var(--text-muted); line-height: 1.5; }
+      .dialog__actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem; }
       @media (max-width: 700px) {
         .acciones { text-align: left; }
         .acciones .btn { margin: 0 4px 4px 0; }
@@ -316,6 +330,11 @@ export class CatalogosPageComponent implements OnInit {
   readonly guardando = signal(false);
   readonly error = signal('');
   readonly filtroGrupo = signal(0);
+
+  readonly asignacionEliminar = signal<ImparticionDetalle | null>(null);
+  readonly mostrarReasignar = signal(false);
+  readonly asignacionReasignar = signal<ImparticionDetalle | null>(null);
+  readonly guardandoReasignar = signal(false);
 
   readonly materias = signal<Materia[]>([]);
   readonly profesores = signal<Profesor[]>([]);
@@ -353,6 +372,12 @@ export class CatalogosPageComponent implements OnInit {
   });
 
   readonly imparticionForm = this.fb.nonNullable.group({
+    id_grupo: [0, [Validators.min(1)]],
+    id_profesor: [0, [Validators.min(1)]],
+    id_materia: [0, [Validators.min(1)]],
+  });
+
+  readonly reasignarForm = this.fb.nonNullable.group({
     id_grupo: [0, [Validators.min(1)]],
     id_profesor: [0, [Validators.min(1)]],
     id_materia: [0, [Validators.min(1)]],
@@ -531,6 +556,11 @@ export class CatalogosPageComponent implements OnInit {
     }
     this.guardando.set(true);
     try {
+      const duplicada = await this.servicio.asignacionExiste(id_grupo, id_profesor, id_materia);
+      if (duplicada) {
+        this.notifications.error('Ya existe una asignación con ese grupo, profesor y materia.');
+        return;
+      }
       await this.servicio.crearImparticion({ id_grupo, id_profesor, id_materia });
       this.notifications.success('Profesor asignado al grupo.');
       this.imparticionForm.reset({ id_grupo: 0, id_profesor: 0, id_materia: 0 });
@@ -548,6 +578,74 @@ export class CatalogosPageComponent implements OnInit {
       await this.cargar();
     } catch (error) {
       this.notifications.error(error instanceof Error ? error.message : 'No fue posible actualizar.');
+    }
+  }
+
+  abrirEliminar(imparticion: ImparticionDetalle): void {
+    this.asignacionEliminar.set(imparticion);
+  }
+
+  cerrarEliminar(): void {
+    this.asignacionEliminar.set(null);
+  }
+
+  async eliminarAsignacion(imparticion: ImparticionDetalle): Promise<void> {
+    const tieneRespuestas = await this.servicio.tieneRespuestas(imparticion.id_imparticion);
+    if (tieneRespuestas) {
+      this.notifications.warning(
+        'La asignación ya tiene evaluaciones registradas; no se puede eliminar. Usa Desactivar.',
+      );
+      return;
+    }
+    try {
+      await this.servicio.eliminarImparticion(imparticion.id_imparticion);
+      this.notifications.success('Asignación eliminada.');
+      await this.cargar();
+    } catch (error) {
+      this.notifications.error(error instanceof Error ? error.message : 'No fue posible eliminar la asignación.');
+    }
+  }
+
+  abrirReasignar(imparticion: ImparticionDetalle): void {
+    this.asignacionReasignar.set(imparticion);
+    this.reasignarForm.setValue({
+      id_grupo: imparticion.id_grupo,
+      id_profesor: imparticion.id_profesor,
+      id_materia: imparticion.id_materia,
+    });
+  }
+
+  cerrarReasignar(): void {
+    this.mostrarReasignar.set(false);
+    this.asignacionReasignar.set(null);
+  }
+
+  async guardarReasignacion(): Promise<void> {
+    const asignacion = this.asignacionReasignar();
+    if (!asignacion) {
+      return;
+    }
+    const form = this.reasignarForm;
+    if (form.invalid) {
+      form.markAllAsTouched();
+      return;
+    }
+    const { id_grupo, id_profesor, id_materia } = form.getRawValue();
+    this.guardandoReasignar.set(true);
+    try {
+      const duplicada = await this.servicio.asignacionExiste(id_grupo, id_profesor, id_materia);
+      if (duplicada) {
+        this.notifications.error('Ya existe una asignación con ese grupo, profesor y materia.');
+        return;
+      }
+      await this.servicio.reasignarImparticion(asignacion.id_imparticion, { id_grupo, id_profesor, id_materia });
+      this.notifications.success('Asignación reasignada.');
+      this.cerrarReasignar();
+      await this.cargar();
+    } catch (error) {
+      this.notifications.error(error instanceof Error ? error.message : 'No fue posible reasignar la asignación.');
+    } finally {
+      this.guardandoReasignar.set(false);
     }
   }
 }
