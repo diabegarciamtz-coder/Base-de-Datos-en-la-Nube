@@ -391,7 +391,7 @@ app.get('/api/sesiones', auth, ah(async (_req, res) => {
   const [rows]=await q(`SELECT s.id_sesion,s.id_grupo,g.clave grupo,g.num_alumnos,s.id_cuestionario,c.nombre cuestionario,
     s.inicio,s.fin,DATE(s.inicio) fecha,s.estado,s.contador_participantes,
     (SELECT COUNT(*) FROM participacion p WHERE p.id_sesion=s.id_sesion AND p.enviada_en IS NOT NULL) enviadas,
-    s.creada_en,s.abierta_en,s.cerrada_en
+    s.abierta_en,s.cerrada_en
     FROM sesion s JOIN grupo g ON g.id_grupo=s.id_grupo JOIN cuestionario c ON c.id_cuestionario=s.id_cuestionario
     ORDER BY s.inicio DESC`);
   res.json(rows);
@@ -401,7 +401,7 @@ app.get('/api/sesiones/:id', auth, ah(async (req, res) => {
   const [rows]=await q(`SELECT s.id_sesion,s.id_grupo,g.clave grupo,g.num_alumnos,s.id_cuestionario,c.nombre cuestionario,
     s.inicio,s.fin,DATE(s.inicio) fecha,s.estado,s.contador_participantes,
     (SELECT COUNT(*) FROM participacion p WHERE p.id_sesion=s.id_sesion AND p.enviada_en IS NOT NULL) enviadas,
-    s.creada_en,s.abierta_en,s.cerrada_en
+    s.abierta_en,s.cerrada_en
     FROM sesion s JOIN grupo g ON g.id_grupo=s.id_grupo JOIN cuestionario c ON c.id_cuestionario=s.id_cuestionario
     WHERE s.id_sesion=?`, [Number(req.params.id)]);
   res.json(rows[0]||null);
@@ -512,6 +512,9 @@ app.get('/api/reportes/profesores', auth, ah(async (_req, res) => {
 }));
 app.get('/api/reportes/sesiones', auth, ah(async (req, res) => {
   const idProfesor = Number(req.query.idProfesor);
+  if (!Number.isInteger(idProfesor) || idProfesor < 1) {
+    return res.status(400).json({ message: 'Selecciona un profesor para consultar sus sesiones.' });
+  }
   const [rows]=await q(`SELECT DISTINCT s.id_sesion, s.id_grupo, g.clave grupo, m.nombre materia, DATE(s.inicio) fecha, s.inicio
     FROM sesion s
     JOIN grupo g ON g.id_grupo=s.id_grupo

@@ -660,6 +660,7 @@ export class CatalogosPageComponent implements OnInit {
 
   abrirReasignar(imparticion: ImparticionDetalle): void {
     this.asignacionReasignar.set(imparticion);
+    this.mostrarReasignar.set(true);
     this.reasignarForm.setValue({
       id_grupo: imparticion.id_grupo,
       id_profesor: imparticion.id_profesor,
