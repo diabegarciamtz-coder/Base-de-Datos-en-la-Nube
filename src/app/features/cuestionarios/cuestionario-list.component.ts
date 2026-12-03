@@ -63,8 +63,11 @@ import { LoaderComponent } from '../../shared/components/loader.component';
                       Archivar
                     </button>
                   }
+                  @if (cuestionario.estado === 'activo') {
+                    <button type="button" class="btn btn--ghost btn--sm" (click)="nuevaVersion(cuestionario)">Nueva versión</button>
+                  }
                   <a class="btn btn--ghost btn--sm" [routerLink]="['/app/cuestionarios', cuestionario.id_cuestionario, 'editar']">
-                    Editar
+                    {{ cuestionario.estado === 'borrador' ? 'Editar' : 'Ver' }}
                   </a>
                 </td>
               </tr>
@@ -167,6 +170,23 @@ export class CuestionarioListComponent implements OnInit {
       await this.cargar();
     } catch (error) {
       this.notifications.error(error instanceof Error ? error.message : 'No fue posible actualizar el cuestionario.');
+    }
+  }
+
+  async nuevaVersion(base: Cuestionario): Promise<void> {
+    try {
+      const todas = await this.servicio.listar();
+      const maxV = Math.max(...todas.map(c => c.version || 1), base.version);
+      await this.servicio.crear({
+        nombre: base.nombre,
+        version: maxV + 1,
+        estado: 'borrador',
+        preguntas: (base.preguntas || []).map(p => ({ numero: p.numero, texto: p.texto })),
+      });
+      this.notifications.success('Nueva versión en borrador creada.');
+      await this.cargar();
+    } catch (error) {
+      this.notifications.error(error instanceof Error ? error.message : 'No fue posible crear la nueva versión.');
     }
   }
 }

@@ -1,4 +1,4 @@
-import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+﻿import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { EvaluacionService } from '../../core/data/evaluacion.service';
 import {
@@ -28,11 +28,11 @@ interface ResumenParticipacion {
         <div class="encuesta__header-inner">
           <div>
             <p class="encuesta__universidad">Universidad del Norte de Guanajuato</p>
-            <h1>Evaluación docente</h1>
+            <h1>EvaluaciÃ³n docente</h1>
           </div>
           <div class="encuesta__header-derecha">
             @if (resumen(); as datos) {
-              <span class="encuesta__grupo">Grupo {{ datos.grupo }} · {{ datos.codigo }}</span>
+              <span class="encuesta__grupo">Grupo {{ datos.grupo }} Â· {{ datos.codigo }}</span>
             }
             @if (pantalla() === 'formulario' || pantalla() === 'enviado') {
               <button type="button" class="encuesta__logout" (click)="salir()">Salir</button>
@@ -45,7 +45,7 @@ interface ResumenParticipacion {
         @switch (pantalla()) {
           @case ('cargando') {
             <section class="card" aria-busy="true">
-              <app-loader label="Recuperando tu evaluación…" />
+              <app-loader label="Recuperando tu evaluaciÃ³nâ€¦" />
             </section>
           }
 
@@ -53,8 +53,8 @@ interface ResumenParticipacion {
             <section class="card entrada" aria-labelledby="entrada-titulo">
               <h2 id="entrada-titulo">Entra con la clave de tu grupo</h2>
               <p>
-                No necesitas cuenta ni contraseña. La clave te la proporciona tu profesor o la
-                coordinación académica.
+                No necesitas cuenta ni contraseÃ±a. La clave te la proporciona tu profesor o la
+                coordinaciÃ³n acadÃ©mica.
               </p>
 
               <form (submit)="entrar($event)" novalidate>
@@ -72,7 +72,7 @@ interface ResumenParticipacion {
                     [value]="clave()"
                     (input)="cambiarClave($event)"
                   />
-                  <p class="field-hint">Puedes escribirla en mayúsculas o minúsculas.</p>
+                  <p class="field-hint">Puedes escribirla en mayÃºsculas o minÃºsculas.</p>
                 </div>
 
                 @if (error()) {
@@ -80,14 +80,14 @@ interface ResumenParticipacion {
                 }
 
                 <button class="btn btn--block" type="submit" [disabled]="cargandoEntrada()">
-                  {{ cargandoEntrada() ? 'Validando grupo…' : 'Comenzar evaluación' }}
+                  {{ cargandoEntrada() ? 'Validando grupoâ€¦' : 'Comenzar evaluaciÃ³n' }}
                 </button>
                 <button class="btn btn--ghost" type="button" (click)="regresar()">Regresar</button>
               </form>
 
               <p class="aviso">
-                <strong>Tu evaluación es anónima.</strong> No se guarda tu nombre ni tu matrícula.
-                Solo se registra un código de participación para evitar envíos duplicados.
+                <strong>Tu evaluaciÃ³n es anÃ³nima.</strong> No se guarda tu nombre ni tu matrÃ­cula.
+                Solo se registra un cÃ³digo de participaciÃ³n para evitar envÃ­os duplicados.
               </p>
             </section>
           }
@@ -100,14 +100,14 @@ interface ResumenParticipacion {
 
             @if (cerrada()) {
               <p class="notice notice--warning" role="alert">
-                La ventana de evaluación ya cerró. Tus respuestas no se enviaron; conserva este
-                avance e informa a la coordinación.
+                La ventana de evaluaciÃ³n ya cerrÃ³. Tus respuestas no se enviaron; conserva este
+                avance e informa a la coordinaciÃ³n.
               </p>
             }
 
             <section class="card">
               <h2>Preguntas</h2>
-              <ol class="preguntas" aria-label="Preguntas de la evaluación">
+              <ol class="preguntas" aria-label="Preguntas de la evaluaciÃ³n">
                 @for (pregunta of preguntas(); track pregunta.id_pregunta) {
                   <li class="pregunta">
                     <span class="pregunta__codigo">P{{ pregunta.numero }}</span>
@@ -167,13 +167,13 @@ interface ResumenParticipacion {
                 @for (profesor of profesores(); track profesor.id_imparticion) {
                   <div class="comentario">
                     <label class="comentario__etiqueta" [attr.for]="'comentario-' + profesor.id_imparticion">
-                      {{ profesor.profesor }} <span>· {{ profesor.materia }}</span>
+                      {{ profesor.profesor }} <span>Â· {{ profesor.materia }}</span>
                     </label>
                     <textarea
                       [id]="'comentario-' + profesor.id_imparticion"
                       rows="3"
                       maxlength="500"
-                      placeholder="Comentario opcional (máximo 500 caracteres)"
+                      placeholder="Comentario opcional (mÃ¡ximo 500 caracteres)"
                       [value]="comentario(profesor.id_imparticion)"
                       [disabled]="cerrada() || enviando()"
                       (input)="cambiarComentario(profesor.id_imparticion, $event)"
@@ -210,7 +210,7 @@ interface ResumenParticipacion {
                   [attr.aria-disabled]="!puedeEnviar()"
                   (click)="abrirConfirmacion()"
                 >
-                  {{ enviando() ? 'Enviando…' : 'Enviar evaluación' }}
+                  {{ enviando() ? 'Enviandoâ€¦' : 'Enviar evaluaciÃ³n' }}
                 </button>
               </div>
             </section>
@@ -218,13 +218,13 @@ interface ResumenParticipacion {
 
           @case ('enviado') {
             <section class="card exito" aria-labelledby="exito-titulo">
-              <h2 id="exito-titulo">¡Evaluación enviada!</h2>
+              <h2 id="exito-titulo">Â¡EvaluaciÃ³n enviada!</h2>
               <p>
-                Tus respuestas se registraron de forma anónima con el código
+                Tus respuestas se registraron de forma anÃ³nima con el cÃ³digo
                 <strong>{{ resumen()?.codigo }}</strong>.
               </p>
               <p class="notice notice--info">
-                No es posible modificarlas. Ya puedes cerrar esta ventana; no se muestra ningún
+                No es posible modificarlas. Ya puedes cerrar esta ventana; no se muestra ningÃºn
                 resultado al alumno.
               </p>
               <button type="button" class="btn" (click)="salir()">Finalizar</button>
@@ -236,9 +236,9 @@ interface ResumenParticipacion {
 
     <app-confirm-dialog
       [visible]="mostrarConfirmacion()"
-      title="Enviar evaluación"
-      [message]="'Se enviarán ' + total() + ' calificaciones y quedarán bloqueadas. ¿Deseas continuar?'"
-      confirmLabel="Sí, enviar"
+      title="Enviar evaluaciÃ³n"
+      [message]="'Se enviarÃ¡n ' + total() + ' calificaciones y quedarÃ¡n bloqueadas. Â¿Deseas continuar?'"
+      confirmLabel="SÃ­, enviar"
       id="enviar"
       (confirmed)="enviar()"
       (cancelled)="mostrarConfirmacion.set(false)"
@@ -375,7 +375,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
     event.preventDefault();
     const clave = this.clave().trim().toUpperCase();
     if (!/^[A-Z0-9][A-Z0-9_-]{1,19}$/.test(clave)) {
-      this.error.set('La clave del grupo debe tener entre 2 y 20 caracteres (letras, números, guion o guion bajo).');
+      this.error.set('La clave del grupo debe tener entre 2 y 20 caracteres (letras, nÃºmeros, guion o guion bajo).');
       return;
     }
     this.error.set('');
@@ -384,7 +384,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
     try {
       const entrada = await this.servicio.entrar(clave);
       if (!entrada.ok || !entrada.token) {
-        this.error.set(entrada.mensaje ?? 'No fue posible entrar a la evaluación.');
+        this.error.set(entrada.mensaje ?? 'No fue posible entrar a la evaluaciÃ³n.');
         this.pantalla.set('entrada');
         return;
       }
@@ -472,13 +472,13 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
       );
       if (!resultado.ok) {
         this.cerrada.set(resultado.codigo === 'SESION_CERRADA');
-        this.error.set(resultado.mensaje ?? 'No fue posible enviar la evaluación.');
+        this.error.set(resultado.mensaje ?? 'No fue posible enviar la evaluaciÃ³n.');
         return;
       }
       this.servicio.limpiarBorrador(this.token);
       this.pantalla.set('enviado');
     } catch (error) {
-      this.error.set(mensaje(error, 'No fue posible enviar. Revisa tu conexión e inténtalo de nuevo.'));
+      this.error.set(mensaje(error, 'No fue posible enviar. Revisa tu conexiÃ³n e intÃ©ntalo de nuevo.'));
     } finally {
       this.enviando.set(false);
     }
@@ -584,17 +584,17 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
   private async restaurar(token: string): Promise<void> {
     this.pantalla.set('cargando');
     try {
-      const estado = await this.servicio.estado(token);
+      const estado = await this.servicio.participacion(token);
       if (!estado.ok) {
         this.servicio.limpiarToken();
         this.token = '';
-        this.error.set(estado.mensaje ?? 'La participación ya no es válida.');
+        this.error.set(estado.mensaje ?? 'La participaciÃ³n ya no es vÃ¡lida.');
         this.pantalla.set('entrada');
         return;
       }
       this.aplicar(estado, token);
     } catch (error) {
-      this.error.set(mensaje(error, 'No fue posible recuperar tu evaluación.'));
+      this.error.set(mensaje(error, 'No fue posible recuperar tu evaluaciÃ³n.'));
       this.pantalla.set('entrada');
     }
   }
@@ -604,7 +604,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
       return;
     }
     try {
-      const estado = await this.servicio.estado(this.token);
+      const estado = await this.servicio.participacion(this.token);
       if (!estado.ok) {
         return;
       }
@@ -617,7 +617,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
         this.guardarBorrador();
       }
     } catch {
-      // Sin conexión: el borrador local sigue disponible.
+      // Sin conexiÃ³n: el borrador local sigue disponible.
     }
   }
 
@@ -626,7 +626,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
       return;
     }
     this.servicio.guardarBorrador(this.token, this.respuestas(), this.comentarios());
-    this.guardado.set('Avance guardado automáticamente en este dispositivo.');
+    this.guardado.set('Avance guardado automÃ¡ticamente en este dispositivo.');
   }
 
   private respuestasParaEnvio(): { id_imparticion: number; id_pregunta: number; puntuacion: number }[] {
@@ -676,3 +676,4 @@ function mensaje(error: unknown, porDefecto: string): string {
   }
   return porDefecto;
 }
+

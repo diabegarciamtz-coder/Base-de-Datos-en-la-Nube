@@ -1,16 +1,16 @@
-// =====================================================================
-// Modelos del dominio de evaluación docente.
+﻿// =====================================================================
+// Modelos del dominio de evaluaciÃ³n docente.
 //
-// El sistema tiene dos únicos actores:
-//   · Administrador: cuenta en Supabase Auth con perfil en admin_perfil.
-//   · Alumno: anónimo, entra con la clave de su grupo.
+// El sistema tiene dos Ãºnicos actores:
+//   Â· Administrador: cuenta en Supabase Auth con perfil en admin_perfil.
+//   Â· Alumno: anÃ³nimo, entra con la clave de su grupo.
 //
 // Los nombres de propiedades siguen el esquema de la base de datos para
-// que las respuestas de Supabase se puedan usar sin traducción manual.
+// que las respuestas de Supabase se puedan usar sin traducciÃ³n manual.
 // =====================================================================
 
 // ---------------------------------------------------------------------
-// Administración
+// AdministraciÃ³n
 // ---------------------------------------------------------------------
 export interface AdminPerfil {
   id: string;
@@ -20,7 +20,7 @@ export interface AdminPerfil {
 }
 
 // ---------------------------------------------------------------------
-// Catálogo académico
+// CatÃ¡logo acadÃ©mico
 // ---------------------------------------------------------------------
 export interface Materia {
   id_materia: number;
@@ -83,7 +83,7 @@ export interface PreguntaInput {
 }
 
 // ---------------------------------------------------------------------
-// Ventana de evaluación
+// Ventana de evaluaciÃ³n
 // ---------------------------------------------------------------------
 export type SesionEstado = 'programada' | 'abierta' | 'cerrada';
 
@@ -133,7 +133,7 @@ export interface NuevaSesion {
 }
 
 // ---------------------------------------------------------------------
-// Formulario anónimo
+// Formulario anÃ³nimo
 // ---------------------------------------------------------------------
 export interface ProfesorFormulario {
   id_imparticion: number;
@@ -284,4 +284,7 @@ export interface FiltroReporte {
   idProfesor: number;
   idGrupo?: number;
   idSesion?: number;
+  idCuestionario?: number;
 }
+
+

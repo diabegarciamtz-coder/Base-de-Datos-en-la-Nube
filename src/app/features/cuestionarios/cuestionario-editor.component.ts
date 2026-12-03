@@ -95,13 +95,16 @@ import { LoaderComponent } from '../../shared/components/loader.component';
           </div>
         </section>
 
+        @if (soloLectura()) {
+          <p class="notice notice--warning">Esta versión está en solo lectura ({{form.controls.estado.value}}). Crea una nueva versión desde el listado para editar.</p>
+        }
         @if (error()) {
           <p class="notice notice--danger" role="alert">{{ error() }}</p>
         }
 
         <div class="acciones">
           <a class="btn btn--ghost" routerLink="/app/cuestionarios">Cancelar</a>
-          <button type="submit" class="btn" [disabled]="guardando()">
+          <button type="submit" class="btn" [disabled]="guardando() || soloLectura()">
             {{ guardando() ? 'Guardando…' : 'Guardar cuestionario' }}
           </button>
         </div>
@@ -136,6 +139,7 @@ export class CuestionarioEditorComponent implements OnInit {
   readonly cargando = signal(false);
   readonly guardando = signal(false);
   readonly error = signal('');
+  readonly soloLectura = signal(false);
 
   readonly form = this.fb.nonNullable.group({
     nombre: ['', [Validators.required, Validators.maxLength(120)]],
@@ -171,6 +175,7 @@ export class CuestionarioEditorComponent implements OnInit {
         version: cuestionario.version,
         estado: cuestionario.estado,
       });
+      this.soloLectura.set(cuestionario.estado !== 'borrador');
       this.preguntas.clear();
       const textos = [...(cuestionario.preguntas ?? [])].sort((a, b) => a.numero - b.numero);
       for (const pregunta of textos) {
@@ -179,6 +184,7 @@ export class CuestionarioEditorComponent implements OnInit {
       if (this.preguntas.length === 0) {
         this.agregarPregunta();
       }
+      if (this.soloLectura()) { this.form.disable(); }
     } catch (error) {
       this.error.set(error instanceof Error ? error.message : 'No fue posible cargar el cuestionario.');
     } finally {

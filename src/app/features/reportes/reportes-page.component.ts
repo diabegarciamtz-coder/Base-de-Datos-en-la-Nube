@@ -1,6 +1,8 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { OpcionSesionReporte, ReportesService } from '../../core/data/reportes.service';
+import { CuestionariosService } from '../../core/data/cuestionarios.service';
+import { Cuestionario } from '../../core/models/domain.models';
 import {
   OpcionProfesor,
   ReporteAlumno,
@@ -190,6 +192,7 @@ import { LoaderComponent } from '../../shared/components/loader.component';
 })
 export class ReportesPageComponent implements OnInit {
   private readonly servicio = inject(ReportesService);
+  private readonly cuestionariosSrv = inject(CuestionariosService);
   private readonly notifications = inject(NotificationService);
 
   readonly profesores = signal<OpcionProfesor[]>([]);
@@ -197,6 +200,8 @@ export class ReportesPageComponent implements OnInit {
 
   readonly profesorId = signal(0);
   readonly sesionId = signal(0);
+  readonly cuestionarioId = signal(0);
+  readonly cuestionarios = signal<Cuestionario[]>([]);
   readonly reporte = signal<ReporteProfesor | null>(null);
   readonly generando = signal(false);
   readonly error = signal('');
@@ -205,6 +210,11 @@ export class ReportesPageComponent implements OnInit {
 
   ngOnInit(): void {
     void this.cargarProfesores();
+    void this.cargarCuestionarios();
+  }
+
+  private async cargarCuestionarios(): Promise<void> {
+    try { this.cuestionarios.set(await this.cuestionariosSrv.listar()); } catch { /* opcional */ }
   }
 
   private async cargarProfesores(): Promise<void> {
@@ -245,6 +255,7 @@ export class ReportesPageComponent implements OnInit {
       const datos = await this.servicio.generar({
         idProfesor,
         idSesion: idSesion || undefined,
+        idCuestionario: this.cuestionarioId() || undefined,
       });
       this.reporte.set(datos);
       if (datos.secciones.length === 0) {

@@ -1,270 +1,77 @@
 import { inject, Injectable } from '@angular/core';
-import {
-  Grupo,
-  Imparticion,
-  ImparticionDetalle,
-  Materia,
-  Profesor,
-} from '../models/domain.models';
-import { mensajeError, SupabaseService } from '../services/supabase.service';
-
-interface GrupoAnidado {
-  clave: string;
-}
-
-interface ProfesorAnidado {
-  nombre: string;
-  apellidos: string;
-}
-
-interface MateriaAnidada {
-  nombre: string;
-}
-
-interface ImparticionCruda {
-  id_imparticion: number;
-  id_grupo: number;
-  id_profesor: number;
-  id_materia: number;
-  activo: boolean;
-  grupo: GrupoAnidado | GrupoAnidado[] | null;
-  profesor: ProfesorAnidado | ProfesorAnidado[] | null;
-  materia: MateriaAnidada | MateriaAnidada[] | null;
-}
-
-function primero<T>(valor: T | T[] | null): T | null {
-  return Array.isArray(valor) ? (valor[0] ?? null) : valor;
-}
+import { firstValueFrom } from 'rxjs';
+import { Grupo, Imparticion, ImparticionDetalle, Materia, Profesor } from '../models/domain.models';
+import { ApiService, mensajeError } from '../services/api.service';
 
 @Injectable({ providedIn: 'root' })
 export class CatalogosService {
-  private readonly supabase = inject(SupabaseService);
-  private readonly cliente = this.supabase.client;
+  private readonly api = inject(ApiService);
 
   async materias(incluirInactivas = true): Promise<Materia[]> {
-    let consulta = this.cliente.from('materia').select('*').order('nombre');
-    if (!incluirInactivas) {
-      consulta = consulta.eq('activo', true);
-    }
-    const { data, error } = await consulta;
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
-    return (data ?? []) as Materia[];
+    try { return await firstValueFrom(this.api.get<Materia[]>(`/catalogos/materias?incluirInactivas=${incluirInactivas}`)); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
-
   async guardarMateria(input: { id_materia?: number; nombre: string; activo?: boolean }): Promise<Materia> {
-    const registro = {
-      nombre: input.nombre.trim(),
-      activo: input.activo ?? true,
-    };
-    const consulta = input.id_materia
-      ? this.cliente.from('materia').update(registro).eq('id_materia', input.id_materia)
-      : this.cliente.from('materia').insert(registro);
-    const { data, error } = await consulta.select().single<Materia>();
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
-    return data;
+    try { return await firstValueFrom(this.api.post<Materia>('/catalogos/materias', input)); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
-
   async cambiarActivoMateria(id: number, activo: boolean): Promise<void> {
-    const { error } = await this.cliente.from('materia').update({ activo }).eq('id_materia', id);
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
+    try { await firstValueFrom(this.api.patch(`/catalogos/materias/${id}/activo`, { activo })); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
 
   async profesores(incluirInactivos = true): Promise<Profesor[]> {
-    let consulta = this.cliente.from('profesor').select('*').order('apellidos').order('nombre');
-    if (!incluirInactivos) {
-      consulta = consulta.eq('activo', true);
-    }
-    const { data, error } = await consulta;
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
-    return (data ?? []) as Profesor[];
+    try { return await firstValueFrom(this.api.get<Profesor[]>(`/catalogos/profesores?incluirInactivas=${incluirInactivos}`)); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
-
-  async guardarProfesor(input: {
-    id_profesor?: number;
-    nombre: string;
-    apellidos: string;
-    activo?: boolean;
-  }): Promise<Profesor> {
-    const registro = {
-      nombre: input.nombre.trim(),
-      apellidos: input.apellidos.trim(),
-      activo: input.activo ?? true,
-    };
-    const consulta = input.id_profesor
-      ? this.cliente.from('profesor').update(registro).eq('id_profesor', input.id_profesor)
-      : this.cliente.from('profesor').insert(registro);
-    const { data, error } = await consulta.select().single<Profesor>();
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
-    return data;
+  async guardarProfesor(input: { id_profesor?: number; nombre: string; apellidos: string; activo?: boolean }): Promise<Profesor> {
+    try { return await firstValueFrom(this.api.post<Profesor>('/catalogos/profesores', input)); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
-
   async cambiarActivoProfesor(id: number, activo: boolean): Promise<void> {
-    const { error } = await this.cliente.from('profesor').update({ activo }).eq('id_profesor', id);
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
+    try { await firstValueFrom(this.api.patch(`/catalogos/profesores/${id}/activo`, { activo })); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
 
   async grupos(incluirInactivos = true): Promise<Grupo[]> {
-    let consulta = this.cliente.from('grupo').select('*').order('clave');
-    if (!incluirInactivos) {
-      consulta = consulta.eq('activo', true);
-    }
-    const { data, error } = await consulta;
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
-    return (data ?? []) as Grupo[];
+    try { return await firstValueFrom(this.api.get<Grupo[]>(`/catalogos/grupos?incluirInactivas=${incluirInactivos}`)); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
-
-  async guardarGrupo(input: {
-    id_grupo?: number;
-    clave: string;
-    num_alumnos: number;
-    activo?: boolean;
-  }): Promise<Grupo> {
-    const registro = {
-      clave: input.clave.trim().toUpperCase(),
-      num_alumnos: input.num_alumnos,
-      activo: input.activo ?? true,
-    };
-    const consulta = input.id_grupo
-      ? this.cliente.from('grupo').update(registro).eq('id_grupo', input.id_grupo)
-      : this.cliente.from('grupo').insert(registro);
-    const { data, error } = await consulta.select().single<Grupo>();
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
-    return data;
+  async guardarGrupo(input: { id_grupo?: number; clave: string; num_alumnos: number; activo?: boolean }): Promise<Grupo> {
+    try { return await firstValueFrom(this.api.post<Grupo>('/catalogos/grupos', input)); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
-
   async cambiarActivoGrupo(id: number, activo: boolean): Promise<void> {
-    const { error } = await this.cliente.from('grupo').update({ activo }).eq('id_grupo', id);
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
+    try { await firstValueFrom(this.api.patch(`/catalogos/grupos/${id}/activo`, { activo })); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
 
   async imparticiones(): Promise<ImparticionDetalle[]> {
-    const { data, error } = await this.cliente
-      .from('imparticion')
-      .select(
-        'id_imparticion, id_grupo, id_profesor, id_materia, activo, ' +
-          'grupo:grupo!inner(clave), ' +
-          'profesor:profesor!inner(nombre, apellidos), ' +
-          'materia:materia!inner(nombre)',
-      )
-      .order('id_imparticion');
-
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
-
-    return ((data ?? []) as unknown as ImparticionCruda[]).map((fila) => {
-      const grupo = primero(fila.grupo);
-      const profesor = primero(fila.profesor);
-      const materia = primero(fila.materia);
-      return {
-        id_imparticion: fila.id_imparticion,
-        id_grupo: fila.id_grupo,
-        id_profesor: fila.id_profesor,
-        id_materia: fila.id_materia,
-        activo: fila.activo,
-        grupo: grupo?.clave ?? '—',
-        profesor: profesor ? `${profesor.nombre} ${profesor.apellidos}` : '—',
-        materia: materia?.nombre ?? '—',
-      };
-    });
+    try { return await firstValueFrom(this.api.get<ImparticionDetalle[]>('/catalogos/imparticiones')); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
-
   async crearImparticion(input: Omit<Imparticion, 'id_imparticion' | 'activo'>): Promise<Imparticion> {
-    const { data, error } = await this.cliente
-      .from('imparticion')
-      .insert({
-        id_grupo: input.id_grupo,
-        id_profesor: input.id_profesor,
-        id_materia: input.id_materia,
-        activo: true,
-      })
-      .select()
-      .single<Imparticion>();
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
-    return data;
+    try { return await firstValueFrom(this.api.post<Imparticion>('/catalogos/imparticiones', input)); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
-
   async cambiarActivoImparticion(id: number, activo: boolean): Promise<void> {
-    const { error } = await this.cliente
-      .from('imparticion')
-      .update({ activo })
-      .eq('id_imparticion', id);
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
+    try { await firstValueFrom(this.api.patch(`/catalogos/imparticiones/${id}/activo`, { activo })); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
-
   async eliminarImparticion(id: number): Promise<void> {
-    const { error } = await this.cliente.from('imparticion').delete().eq('id_imparticion', id);
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
+    try { await firstValueFrom(this.api.delete(`/catalogos/imparticiones/${id}`)); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
-
-  async reasignarImparticion(
-    id: number,
-    input: { id_grupo: number; id_profesor: number; id_materia: number },
-  ): Promise<Imparticion> {
-    const { data, error } = await this.cliente
-      .from('imparticion')
-      .update({
-        id_grupo: input.id_grupo,
-        id_profesor: input.id_profesor,
-        id_materia: input.id_materia,
-        activo: true,
-      })
-      .eq('id_imparticion', id)
-      .select()
-      .single<Imparticion>();
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
-    return data;
+  async reasignarImparticion(id: number, input: { id_grupo: number; id_profesor: number; id_materia: number }): Promise<Imparticion> {
+    try { return await firstValueFrom(this.api.put<Imparticion>(`/catalogos/imparticiones/${id}`, input)); }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
-
   async asignacionExiste(id_grupo: number, id_profesor: number, id_materia: number): Promise<boolean> {
-    const { data, error } = await this.cliente
-      .from('imparticion')
-      .select('id_imparticion')
-      .eq('id_grupo', id_grupo)
-      .eq('id_profesor', id_profesor)
-      .eq('id_materia', id_materia)
-      .limit(1);
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
-    return (data?.length ?? 0) > 0;
+    try { const r = await firstValueFrom(this.api.get<{ existe: boolean }>(`/catalogos/imparticiones/existe?id_grupo=${id_grupo}&id_profesor=${id_profesor}&id_materia=${id_materia}`)); return r.existe; }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
-
   async tieneRespuestas(id_imparticion: number): Promise<boolean> {
-    const { data, error } = await this.cliente
-      .from('respuesta')
-      .select('id_participacion')
-      .eq('id_imparticion', id_imparticion)
-      .limit(1);
-    if (error) {
-      throw new Error(mensajeError(error));
-    }
-    return (data?.length ?? 0) > 0;
+    try { const r = await firstValueFrom(this.api.get<{ tiene: boolean }>(`/catalogos/imparticiones/${id_imparticion}/tiene-respuestas`)); return r.tiene; }
+    catch (e) { throw new Error(mensajeError(e), { cause: e }); }
   }
 }
