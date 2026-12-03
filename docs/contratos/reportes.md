@@ -1,6 +1,6 @@
 # Contrato: reportes por profesor
 
-Panel administrativo abierto. El resultado final es **un documento por profesor** con
+Solo el administrador con sesión iniciada. El resultado final es **un documento por profesor** con
 todas sus materias y grupos: calificaciones por alumno, promociones por pregunta y comentarios.
 
 ## Vistas utilizadas

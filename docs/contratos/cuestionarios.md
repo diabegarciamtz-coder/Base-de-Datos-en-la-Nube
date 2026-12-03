@@ -1,6 +1,6 @@
 # Contrato: cuestionarios
 
-Panel administrativo abierto. Un cuestionario es la versión del instrumento; sus
+Solo el administrador con sesión iniciada. Un cuestionario es la versión del instrumento; sus
 preguntas se numeran automáticamente y se responden con enteros de 1 a 10.
 
 ## Tablas

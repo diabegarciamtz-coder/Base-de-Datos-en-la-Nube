@@ -1,5 +1,8 @@
-import { Component, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, computed, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
+import { NotificationService } from '../../core/services/notification.service';
 
 interface MenuItem {
   label: string;
@@ -16,7 +19,7 @@ const MENU: MenuItem[] = [
 
 @Component({
   selector: 'app-main-layout',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatButtonModule],
   template: `
     <a class="skip-link" href="#contenido-principal">Ir al contenido principal</a>
     <div class="app-shell">
@@ -52,7 +55,9 @@ const MENU: MenuItem[] = [
             <small>Sistema de Evaluación Docente</small>
           </div>
           <div class="app-header__actions">
-            <span class="badge badge--info">Panel administrativo</span>
+            <span class="badge badge--info">Administrador</span>
+            <span class="usuario">{{ nombre() }}</span>
+            <button mat-button type="button" (click)="cerrarSesion()">Cerrar sesión</button>
           </div>
         </header>
 
@@ -120,6 +125,17 @@ const MENU: MenuItem[] = [
   ],
 })
 export class MainLayoutComponent {
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly notifications = inject(NotificationService);
+
   readonly menu = MENU;
   readonly menuOpen = signal(false);
+  readonly nombre = computed(() => this.auth.usuario()?.nombre ?? 'Administrador');
+
+  async cerrarSesion(): Promise<void> {
+    await this.auth.logout();
+    this.notifications.info('Sesión cerrada correctamente.');
+    void this.router.navigate(['/login']);
+  }
 }

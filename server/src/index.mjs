@@ -18,13 +18,75 @@ app.use(express.json({ limit: '1mb' }));
 const q = (sql, params = []) => getPool().query(sql, params);
 const pool = () => getPool();
 
-// Panel administrativo abierto (sin autenticación). Se conserva un perfil
-// "sistema" únicamente para satisfacer las referencias de auditoría.
+// Perfil "sistema" para las referencias de auditoría (no inicia sesión).
 const ADMIN_SISTEMA_ID = '00000000-0000-0000-0000-000000000001';
+const AUTH_SECRET = process.env.AUTH_TOKEN_SECRET || crypto.randomBytes(32).toString('hex');
+const TOKEN_TTL_MS = 1000 * 60 * 60 * 12;
 
 function md5(s) { return crypto.createHash('md5').update(s).digest('hex'); }
 function uuid() { return crypto.randomUUID(); }
 const ah = (fn) => (req, res) => fn(req, res).catch((e) => res.status(500).json({ message: maskError(e) }));
+
+function scrypt(password, salt) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, 64, (err, key) => (err ? reject(err) : resolve(key)));
+  });
+}
+
+async function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const key = await scrypt(password, salt);
+  return `scrypt$${salt}$${key.toString('hex')}`;
+}
+
+async function verifyPassword(password, stored) {
+  if (typeof stored !== 'string') return false;
+  const [alg, salt, hash] = stored.split('$');
+  if (alg !== 'scrypt' || !salt || !hash) return false;
+  const expected = Buffer.from(hash, 'hex');
+  const actual = await scrypt(password, salt);
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+
+function sign(payload) {
+  const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(data).digest('base64url');
+  return `${data}.${sig}`;
+}
+
+function verify(token) {
+  if (!token || !token.includes('.')) return null;
+  const [data, sig] = token.split('.');
+  const expected = crypto.createHmac('sha256', AUTH_SECRET).update(data).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
+    if (p.exp && Date.now() > p.exp) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
+
+async function auth(req, res, next) {
+  try {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    const payload = verify(token);
+    if (!payload?.sub) return res.status(401).json({ message: 'No autorizado.' });
+    const [[admin]] = await q(
+      `SELECT id, email, nombre, activo FROM admin_perfil WHERE id=? AND activo=1`,
+      [payload.sub],
+    );
+    if (!admin) return res.status(401).json({ message: 'No autorizado.' });
+    req.admin = { ...admin, activo: !!admin.activo };
+    next();
+  } catch (e) {
+    next(e);
+  }
+}
 
 async function asegurarAdminSistema() {
   await q(
@@ -32,6 +94,25 @@ async function asegurarAdminSistema() {
      ON DUPLICATE KEY UPDATE activo=1`,
     [ADMIN_SISTEMA_ID, 'Panel administrativo'],
   );
+
+  const email = String(process.env.ADMIN_EMAIL || 'admin@local.test').trim().toLowerCase();
+  const password = String(process.env.ADMIN_PASSWORD || 'admin1234');
+  const nombre = String(process.env.ADMIN_NAME || 'Administrador').trim() || 'Administrador';
+  const passwordHash = await hashPassword(password);
+
+  const [[existente]] = await q(`SELECT id FROM admin_perfil WHERE email=?`, [email]);
+  if (existente) {
+    await q(`UPDATE admin_perfil SET nombre=?, password_hash=?, activo=1 WHERE id=?`, [
+      nombre,
+      passwordHash,
+      existente.id,
+    ]);
+  } else {
+    await q(
+      `INSERT INTO admin_perfil (id, email, password_hash, nombre, activo) VALUES (?,?,?,?,1)`,
+      [uuid(), email, passwordHash, nombre],
+    );
+  }
 }
 
 async function cerrarVencidas() {
@@ -53,6 +134,81 @@ app.get('/api/health', async (_req, res) => {
   const r = await pingWithRetry(1);
   res.status(r.ok ? 200 : 503).json({ ok: r.ok, error: r.ok ? undefined : r.error });
 });
+
+// --- Autenticación del panel administrativo ---
+const intentosLogin = new Map();
+const LOGIN_MAX_INTENTOS = 10;
+const LOGIN_VENTANA_MS = 15 * 60 * 1000;
+
+function loginBloqueado(ip) {
+  const actual = intentosLogin.get(ip);
+  if (!actual) return false;
+  if (Date.now() - actual.desde > LOGIN_VENTANA_MS) {
+    intentosLogin.delete(ip);
+    return false;
+  }
+  return actual.n >= LOGIN_MAX_INTENTOS;
+}
+
+function registrarFalloLogin(ip) {
+  const actual = intentosLogin.get(ip);
+  if (!actual || Date.now() - actual.desde > LOGIN_VENTANA_MS) {
+    intentosLogin.set(ip, { n: 1, desde: Date.now() });
+  } else {
+    actual.n += 1;
+  }
+}
+
+app.post('/api/auth/login', ah(async (req, res) => {
+  const ip = req.ip || req.socket?.remoteAddress || 'desconocida';
+  if (loginBloqueado(ip)) {
+    return res.status(429).json({ message: 'Demasiados intentos. Espera unos minutos.' });
+  }
+
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  if (!email || !password) {
+    return res.status(400).json({ message: 'Escribe tu correo y contraseña.' });
+  }
+
+  const [[admin]] = await q(
+    `SELECT id, email, password_hash, nombre, activo FROM admin_perfil WHERE email=?`,
+    [email],
+  );
+  const valido =
+    admin &&
+    admin.activo &&
+    admin.password_hash &&
+    (await verifyPassword(password, admin.password_hash));
+
+  if (!valido) {
+    registrarFalloLogin(ip);
+    return res.status(401).json({ message: 'Correo o contraseña incorrectos.' });
+  }
+
+  intentosLogin.delete(ip);
+  const token = sign({
+    sub: admin.id,
+    email: admin.email,
+    nombre: admin.nombre,
+    exp: Date.now() + TOKEN_TTL_MS,
+  });
+  res.json({
+    token,
+    usuario: { id: admin.id, email: admin.email, nombre: admin.nombre, activo: true },
+  });
+}));
+
+app.get('/api/auth/me', auth, (req, res) => {
+  res.json({
+    id: req.admin.id,
+    email: req.admin.email,
+    nombre: req.admin.nombre,
+    activo: true,
+  });
+});
+
+app.post('/api/auth/logout', (_req, res) => res.json({ ok: true }));
 
 // --- RPC evaluacion anonima ---
 app.post('/api/rpc/fn_entrar_sesion', ah(async (req, res) => {
@@ -180,17 +336,17 @@ function crud(table, idCol, fields) {
 const mat = crud('materia','id_materia',['nombre','activo']);
 const prof = crud('profesor','id_profesor',['nombre','apellidos','activo']);
 const grp = crud('grupo','id_grupo',['clave','num_alumnos','activo']);
-app.get('/api/catalogos/materias', mat.list);
-app.post('/api/catalogos/materias', mat.save);
-app.patch('/api/catalogos/materias/:id/activo', mat.toggle);
-app.get('/api/catalogos/profesores', prof.list);
-app.post('/api/catalogos/profesores', prof.save);
-app.patch('/api/catalogos/profesores/:id/activo', prof.toggle);
-app.get('/api/catalogos/grupos', grp.list);
-app.post('/api/catalogos/grupos', grp.save);
-app.patch('/api/catalogos/grupos/:id/activo', grp.toggle);
+app.get('/api/catalogos/materias', auth, mat.list);
+app.post('/api/catalogos/materias', auth, mat.save);
+app.patch('/api/catalogos/materias/:id/activo', auth, mat.toggle);
+app.get('/api/catalogos/profesores', auth, prof.list);
+app.post('/api/catalogos/profesores', auth, prof.save);
+app.patch('/api/catalogos/profesores/:id/activo', auth, prof.toggle);
+app.get('/api/catalogos/grupos', auth, grp.list);
+app.post('/api/catalogos/grupos', auth, grp.save);
+app.patch('/api/catalogos/grupos/:id/activo', auth, grp.toggle);
 
-app.get('/api/catalogos/imparticiones', ah(async (_req, res) => {
+app.get('/api/catalogos/imparticiones', auth, ah(async (_req, res) => {
   const [rows] = await q(
     `SELECT i.id_imparticion,i.id_grupo,i.id_profesor,i.id_materia,i.activo,g.clave grupo,
             CONCAT(p.nombre,' ',p.apellidos) profesor,m.nombre materia
@@ -199,38 +355,38 @@ app.get('/api/catalogos/imparticiones', ah(async (_req, res) => {
      ORDER BY i.id_imparticion`);
   res.json(rows);
 }));
-app.post('/api/catalogos/imparticiones', ah(async (req, res) => {
+app.post('/api/catalogos/imparticiones', auth, ah(async (req, res) => {
   const b=req.body||{};
   const [r]=await q(`INSERT INTO imparticion (id_grupo,id_profesor,id_materia,activo) VALUES (?,?,?,1)`, [b.id_grupo,b.id_profesor,b.id_materia]);
   const [[row]]=await q(`SELECT * FROM imparticion WHERE id_imparticion=?`, [r.insertId]);
   res.json(row);
 }));
-app.patch('/api/catalogos/imparticiones/:id/activo', ah(async (req, res) => {
+app.patch('/api/catalogos/imparticiones/:id/activo', auth, ah(async (req, res) => {
   await q(`UPDATE imparticion SET activo=? WHERE id_imparticion=?`, [req.body?.activo?1:0, Number(req.params.id)]);
   res.json({ok:true});
 }));
-app.put('/api/catalogos/imparticiones/:id', ah(async (req, res) => {
+app.put('/api/catalogos/imparticiones/:id', auth, ah(async (req, res) => {
   const b=req.body||{}; const id=Number(req.params.id);
   await q(`UPDATE imparticion SET id_grupo=?,id_profesor=?,id_materia=?,activo=1 WHERE id_imparticion=?`, [b.id_grupo,b.id_profesor,b.id_materia,id]);
   const [[row]]=await q(`SELECT * FROM imparticion WHERE id_imparticion=?`, [id]);
   res.json(row);
 }));
-app.delete('/api/catalogos/imparticiones/:id', ah(async (req, res) => {
+app.delete('/api/catalogos/imparticiones/:id', auth, ah(async (req, res) => {
   await q(`DELETE FROM imparticion WHERE id_imparticion=?`, [Number(req.params.id)]);
   res.json({ok:true});
 }));
-app.get('/api/catalogos/imparticiones/existe', ah(async (req, res) => {
+app.get('/api/catalogos/imparticiones/existe', auth, ah(async (req, res) => {
   const {id_grupo,id_profesor,id_materia}=req.query;
   const [rows]=await q(`SELECT id_imparticion FROM imparticion WHERE id_grupo=? AND id_profesor=? AND id_materia=? LIMIT 1`, [id_grupo,id_profesor,id_materia]);
   res.json({existe: rows.length>0});
 }));
-app.get('/api/catalogos/imparticiones/:id/tiene-respuestas', ah(async (req, res) => {
+app.get('/api/catalogos/imparticiones/:id/tiene-respuestas', auth, ah(async (req, res) => {
   const [rows]=await q(`SELECT 1 FROM respuesta WHERE id_imparticion=? LIMIT 1`, [Number(req.params.id)]);
   res.json({tiene: rows.length>0});
 }));
 
 // --- Sesiones ---
-app.get('/api/sesiones', ah(async (_req, res) => {
+app.get('/api/sesiones', auth, ah(async (_req, res) => {
   await cerrarVencidas();
   const [rows]=await q(`SELECT s.id_sesion,s.id_grupo,g.clave grupo,g.num_alumnos,s.id_cuestionario,c.nombre cuestionario,
     s.inicio,s.fin,DATE(s.inicio) fecha,s.estado,s.contador_participantes,
@@ -240,7 +396,7 @@ app.get('/api/sesiones', ah(async (_req, res) => {
     ORDER BY s.inicio DESC`);
   res.json(rows);
 }));
-app.get('/api/sesiones/:id', ah(async (req, res) => {
+app.get('/api/sesiones/:id', auth, ah(async (req, res) => {
   await cerrarVencidas();
   const [rows]=await q(`SELECT s.id_sesion,s.id_grupo,g.clave grupo,g.num_alumnos,s.id_cuestionario,c.nombre cuestionario,
     s.inicio,s.fin,DATE(s.inicio) fecha,s.estado,s.contador_participantes,
@@ -250,34 +406,34 @@ app.get('/api/sesiones/:id', ah(async (req, res) => {
     WHERE s.id_sesion=?`, [Number(req.params.id)]);
   res.json(rows[0]||null);
 }));
-app.get('/api/sesiones/:id/participaciones', ah(async (req, res) => {
+app.get('/api/sesiones/:id/participaciones', auth, ah(async (req, res) => {
   const [rows]=await q(`SELECT p.id_participacion,p.id_sesion,s.id_grupo,g.clave grupo,p.numero,
     CONCAT(g.clave,'_',p.numero) codigo,p.creada_en,p.enviada_en,(p.enviada_en IS NOT NULL) enviada
     FROM participacion p JOIN sesion s ON s.id_sesion=p.id_sesion JOIN grupo g ON g.id_grupo=s.id_grupo
     WHERE p.id_sesion=? ORDER BY p.numero`, [Number(req.params.id)]);
   res.json(rows.map(r=>({...r,enviada:!!r.enviada})));
 }));
-app.get('/api/sesiones/:id/eventos', ah(async (req, res) => {
+app.get('/api/sesiones/:id/eventos', auth, ah(async (req, res) => {
   const [rows]=await q(`SELECT id_evento,id_sesion,accion,fecha,id_admin FROM sesion_evento WHERE id_sesion=? ORDER BY fecha`, [Number(req.params.id)]);
   res.json(rows);
 }));
-app.post('/api/sesiones', ah(async (req, res) => {
+app.post('/api/sesiones', auth, ah(async (req, res) => {
   const b=req.body||{};
   const [r]=await q(`INSERT INTO sesion (id_grupo,id_cuestionario,inicio,fin,estado,creada_por) VALUES (?,?,?,?, 'programada',?)`,
-    [b.id_grupo,b.id_cuestionario,b.inicio,b.fin,ADMIN_SISTEMA_ID]);
-  await q(`INSERT INTO sesion_evento (id_sesion,accion,id_admin) VALUES (?,'creada',?)`, [r.insertId, ADMIN_SISTEMA_ID]);
+    [b.id_grupo,b.id_cuestionario,b.inicio,b.fin,req.admin.id]);
+  await q(`INSERT INTO sesion_evento (id_sesion,accion,id_admin) VALUES (?,'creada',?)`, [r.insertId, req.admin.id]);
   res.json({id_sesion:r.insertId});
 }));
-app.post('/api/sesiones/:id/abrir', ah(async (req, res) => {
+app.post('/api/sesiones/:id/abrir', auth, ah(async (req, res) => {
   const id=Number(req.params.id);
-  await q(`UPDATE sesion SET estado='abierta', abierta_en=NOW(6), abierta_por=? WHERE id_sesion=? AND estado IN ('programada','abierta')`, [ADMIN_SISTEMA_ID,id]);
-  await q(`INSERT INTO sesion_evento (id_sesion,accion,id_admin) VALUES (?,'abierta',?)`, [id, ADMIN_SISTEMA_ID]);
+  await q(`UPDATE sesion SET estado='abierta', abierta_en=NOW(6), abierta_por=? WHERE id_sesion=? AND estado IN ('programada','abierta')`, [req.admin.id,id]);
+  await q(`INSERT INTO sesion_evento (id_sesion,accion,id_admin) VALUES (?,'abierta',?)`, [id, req.admin.id]);
   res.json({ok:true});
 }));
-app.post('/api/sesiones/:id/cerrar', ah(async (req, res) => {
+app.post('/api/sesiones/:id/cerrar', auth, ah(async (req, res) => {
   const id=Number(req.params.id);
-  await q(`UPDATE sesion SET estado='cerrada', cerrada_en=NOW(6), cerrada_por=? WHERE id_sesion=?`, [ADMIN_SISTEMA_ID,id]);
-  await q(`INSERT INTO sesion_evento (id_sesion,accion,id_admin) VALUES (?,'cerrada',?)`, [id, ADMIN_SISTEMA_ID]);
+  await q(`UPDATE sesion SET estado='cerrada', cerrada_en=NOW(6), cerrada_por=? WHERE id_sesion=?`, [req.admin.id,id]);
+  await q(`INSERT INTO sesion_evento (id_sesion,accion,id_admin) VALUES (?,'cerrada',?)`, [id, req.admin.id]);
   res.json({ok:true});
 }));
 
@@ -288,7 +444,7 @@ async function getCuestionarioFull(id) {
   const [preguntas] = await q(`SELECT id_pregunta,id_cuestionario,numero,texto FROM pregunta WHERE id_cuestionario=? ORDER BY numero`, [id]);
   return { ...c, preguntas };
 }
-app.get('/api/cuestionarios', ah(async (req, res) => {
+app.get('/api/cuestionarios', auth, ah(async (req, res) => {
   const estado = req.query.estado;
   let sql = `SELECT * FROM cuestionario`; const params=[];
   if (estado) { sql += ` WHERE estado=?`; params.push(estado); }
@@ -306,12 +462,12 @@ app.get('/api/cuestionarios/activo', ah(async (_req, res) => {
   const [preguntas]=await q(`SELECT id_pregunta,id_cuestionario,numero,texto FROM pregunta WHERE id_cuestionario=? ORDER BY numero`, [c.id_cuestionario]);
   res.json({ ...c, preguntas });
 }));
-app.get('/api/cuestionarios/:id', ah(async (req, res) => {
+app.get('/api/cuestionarios/:id', auth, ah(async (req, res) => {
   const c = await getCuestionarioFull(Number(req.params.id));
   if (!c) return res.status(404).json({message:'No encontrado'});
   res.json(c);
 }));
-app.post('/api/cuestionarios', ah(async (req, res) => {
+app.post('/api/cuestionarios', auth, ah(async (req, res) => {
   const b=req.body||{}; const conn=await pool().getConnection();
   try {
     await conn.beginTransaction();
@@ -325,7 +481,7 @@ app.post('/api/cuestionarios', ah(async (req, res) => {
     res.json(await getCuestionarioFull(id));
   } catch(e){ await conn.rollback(); throw e; } finally { conn.release(); }
 }));
-app.put('/api/cuestionarios/:id', ah(async (req, res) => {
+app.put('/api/cuestionarios/:id', auth, ah(async (req, res) => {
   const id=Number(req.params.id); const b=req.body||{}; const conn=await pool().getConnection();
   try {
     await conn.beginTransaction();
@@ -339,7 +495,7 @@ app.put('/api/cuestionarios/:id', ah(async (req, res) => {
     res.json(await getCuestionarioFull(id));
   } catch(e){ await conn.rollback(); throw e; } finally { conn.release(); }
 }));
-app.patch('/api/cuestionarios/:id/estado', ah(async (req, res) => {
+app.patch('/api/cuestionarios/:id/estado', auth, ah(async (req, res) => {
   const id=Number(req.params.id); const estado=req.body?.estado;
   if (estado === 'activo') {
     await q(`UPDATE cuestionario SET estado='archivado' WHERE estado='activo' AND id_cuestionario<>?`, [id]);
@@ -349,12 +505,12 @@ app.patch('/api/cuestionarios/:id/estado', ah(async (req, res) => {
 }));
 
 // --- Reportes ---
-app.get('/api/reportes/profesores', ah(async (_req, res) => {
+app.get('/api/reportes/profesores', auth, ah(async (_req, res) => {
   const [rows]=await q(`SELECT DISTINCT pr.id_profesor, CONCAT(pr.nombre,' ',pr.apellidos) profesor
     FROM imparticion i JOIN profesor pr ON pr.id_profesor=i.id_profesor ORDER BY profesor`);
   res.json(rows);
 }));
-app.get('/api/reportes/sesiones', ah(async (req, res) => {
+app.get('/api/reportes/sesiones', auth, ah(async (req, res) => {
   const idProfesor = Number(req.query.idProfesor);
   const [rows]=await q(`SELECT DISTINCT s.id_sesion, s.id_grupo, g.clave grupo, m.nombre materia, DATE(s.inicio) fecha, s.inicio
     FROM sesion s
@@ -367,7 +523,7 @@ app.get('/api/reportes/sesiones', ah(async (req, res) => {
   for(const r of rows) if(!map.has(r.id_sesion)) map.set(r.id_sesion,{id_sesion:r.id_sesion,id_grupo:r.id_grupo,grupo:r.grupo,materia:r.materia,fecha:r.fecha});
   res.json([...map.values()]);
 }));
-app.post('/api/reportes/generar', ah(async (req, res) => {
+app.post('/api/reportes/generar', auth, ah(async (req, res) => {
   const { idProfesor, idGrupo, idSesion, idCuestionario } = req.body || {};
   const params = [idProfesor];
   let where = `WHERE i.id_profesor=?`;

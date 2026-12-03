@@ -4,7 +4,7 @@ El sistema tiene **dos actores**:
 
 | Actor | Acceso | Cómo entra |
 | --- | --- | --- |
-| Panel administrativo | Total: catálogos, cuestionarios, sesiones y resultados | Abierto, sin cuenta |
+| Panel administrativo | Total: catálogos, cuestionarios, sesiones y resultados | Correo y contraseña |
 | Alumno | Solo la encuesta de su grupo, mientras la sesión está abierta | Clave del grupo (sin cuenta) |
 
 Los profesores **no** entran al sistema. El administrador genera e imprime un PDF por
@@ -14,7 +14,7 @@ profesor con sus resultados.
 
 | Tabla | Propósito |
 | --- | --- |
-| `admin_perfil` | Perfil de auditoría usado por la API (registro "sistema"). |
+| `admin_perfil` | Cuentas del panel: correo, hash de contraseña y estado. Incluye un perfil interno "sistema" para auditoría. |
 | `materia` | Catálogo de materias. |
 | `profesor` | Catálogo de profesores (nombre y apellidos). |
 | `grupo` | Grupo con clave única (p. ej. `GTI171`) y número de alumnos. |
@@ -51,14 +51,21 @@ La API vive en `server/src/index.mjs` y se ejecuta con `npm run server`.
 
 | Método | Ruta | Uso |
 | --- | --- | --- |
+| `POST` | `/api/auth/login` | Valida correo y contraseña; devuelve token y perfil. |
+| `GET` | `/api/auth/me` | Devuelve el perfil del token (`Authorization: Bearer …`). |
+| `POST` | `/api/auth/logout` | Cierra la sesión en el cliente. |
 | `POST` | `/api/rpc/fn_entrar_sesion` | Valida la clave, abre la sesión si corresponde, asigna consecutivo y devuelve token + formulario. |
 | `POST` | `/api/rpc/fn_participacion` | Recupera el avance tras recargar la página. |
 | `POST` | `/api/rpc/fn_enviar_encuesta` | Registra la encuesta completa de forma atómica. |
-| `GET/POST/PATCH` | `/api/catalogos/...` | CRUD de materias, profesores, grupos e imparticiones. |
-| `GET/POST` | `/api/sesiones` | Listado, detalle, apertura, cierre y bitácora de sesiones. |
-| `GET/POST/PUT/PATCH` | `/api/cuestionarios` | Cuestionarios versionados y sus preguntas. |
-| `GET/POST` | `/api/reportes/...` | Profesores, sesiones y reporte por profesor/versión. |
+| `GET/POST/PATCH` | `/api/catalogos/...` | CRUD de materias, profesores, grupos e imparticiones (requiere sesión). |
+| `GET/POST` | `/api/sesiones` | Listado, detalle, apertura, cierre y bitácora de sesiones (requiere sesión). |
+| `GET/POST/PUT/PATCH` | `/api/cuestionarios` | Cuestionarios versionados y sus preguntas (requiere sesión). |
+| `GET` | `/api/cuestionarios/activo` | Versión vigente usada por la encuesta (público). |
+| `GET/POST` | `/api/reportes/...` | Profesores, sesiones y reporte por profesor/versión (requiere sesión). |
 | `GET` | `/api/health` | Estado de la conexión con TiDB. |
+
+Las rutas del panel exigen `Authorization: Bearer <token>`; las de la encuesta anónima y
+`/api/cuestionarios/activo` son públicas.
 
 ## Vistas de consulta
 

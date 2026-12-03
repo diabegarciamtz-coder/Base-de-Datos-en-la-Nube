@@ -2,7 +2,7 @@
 // Modelos del dominio de evaluación docente.
 //
 // El sistema tiene dos únicos actores:
-//   · Panel administrativo: abierto, sin cuenta (perfil "sistema" en admin_perfil).
+//   · Panel administrativo: inicia sesión con correo y contraseña (admin_perfil).
 //   · Alumno: anónimo, entra con la clave de su grupo.
 //
 // Los nombres de propiedades siguen el esquema de la base de datos para
@@ -14,6 +14,7 @@
 // ---------------------------------------------------------------------
 export interface AdminPerfil {
   id: string;
+  email?: string;
   nombre: string;
   activo: boolean;
   creado_en?: string;

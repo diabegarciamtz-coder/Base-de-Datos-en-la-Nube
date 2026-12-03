@@ -545,7 +545,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
   }
 
   regresar(): void {
-    void this.router.navigate(['/app/resultados']);
+    void this.router.navigate(['/login']);
   }
 
   // -------------------------------------------------------------------

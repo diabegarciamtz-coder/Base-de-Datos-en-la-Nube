@@ -21,9 +21,12 @@
 -- -----------------------------------------------------------------
 create table if not exists admin_perfil (
   id char(36) primary key,
+  email varchar(190) null,
+  password_hash varchar(255) null,
   nombre text not null,
   activo tinyint(1) not null default 1,
-  creado_en datetime(6) not null default current_timestamp(6)
+  creado_en datetime(6) not null default current_timestamp(6),
+  unique key uq_admin_email (email)
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_0900_ai_ci;
 
 -- -----------------------------------------------------------------

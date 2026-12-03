@@ -3,7 +3,7 @@
 Aplicación Angular + API Node/Express sobre **TiDB Cloud** (compatible con MySQL 8) para
 evaluar a los profesores de un grupo. El sistema tiene dos actores:
 
-- **Panel administrativo:** abierto, sin inicio de sesión. Administra catálogos,
+- **Administrador:** inicia sesión con correo y contraseña. Administra catálogos,
   cuestionarios, sesiones y resultados.
 - **Alumno:** anónimo. Entra únicamente con la clave de su grupo mientras la evaluación está
   abierta y no ve resultados.
@@ -34,9 +34,17 @@ Los profesores no acceden al sistema. El administrador imprime **un PDF por prof
    TIDB_SSL=true
    PORT=3000
    CORS_ORIGIN=http://localhost:4200
+   ADMIN_EMAIL=admin@local.test
+   ADMIN_PASSWORD=admin1234
+   ADMIN_NAME=Administrador
+   AUTH_TOKEN_SECRET=una-cadena-larga-y-aleatoria
    ```
 
    El `.env` está ignorado por git. Nunca lo subas al repositorio.
+
+   La API crea o actualiza la cuenta de administrador con `ADMIN_EMAIL` y
+   `ADMIN_PASSWORD` **cada vez que inicia**. Cambia esos valores antes de publicar la
+   aplicación.
 
 3. Aplica el esquema y los datos iniciales:
 
@@ -50,6 +58,16 @@ Los profesores no acceden al sistema. El administrador imprime **un PDF por prof
    npm run db:tidb:status -- --env-file ".env"
    ```
 
+## Autenticación
+
+- `POST /api/auth/login` valida correo y contraseña contra `admin_perfil`.
+- La contraseña se guarda con **scrypt + sal aleatoria**; nunca en texto plano.
+- La API emite un token firmado con `AUTH_TOKEN_SECRET` (12 horas de vigencia).
+- El front guarda el token en `localStorage` y lo envía como `Authorization: Bearer …`.
+- Los endpoints de catálogos, sesiones, cuestionarios y reportes exigen sesión.
+- La encuesta del alumno (`/api/rpc/...`) y `/api/cuestionarios/activo` son públicos.
+- Tras 10 intentos fallidos desde una misma IP, el login se bloquea 15 minutos.
+
 ## Base de datos
 
 El esquema vive en `db/` y está adaptado a TiDB/MySQL 8:
@@ -60,8 +78,8 @@ El esquema vive en `db/` y está adaptado a TiDB/MySQL 8:
 | `05_tidb_seed.sql` | Catálogo y cuestionario oficial de 12 preguntas |
 
 La lógica que antes vivía en funciones/triggers/RLS de Postgres ahora está en la API
-(`server/src/index.mjs`): validación de respuestas, envío atómico, control de sesiones y
-reportes.
+(`server/src/index.mjs`): autenticación, validación de respuestas, envío atómico, control de
+sesiones y reportes.
 
 ## Desarrollo
 
@@ -77,12 +95,13 @@ npm test                              # pruebas unitarias (Vitest)
 
 | Ruta | Acceso | Descripción |
 | --- | --- | --- |
-| `/` | Público | Redirige al panel administrativo |
+| `/` | Público | Redirige al panel (o al login si no hay sesión) |
+| `/login` | Público | Acceso del administrador |
 | `/evaluacion` | Público | Encuesta anónima con clave de grupo |
-| `/app/resultados` | Público | Reporte por profesor (imprimible) |
-| `/app/sesiones` | Público | Sesiones, contadores y bitácora |
-| `/app/cuestionarios` | Público | Cuestionarios versionados y sus preguntas |
-| `/app/catalogos` | Público | Materias, profesores, grupos e imparticiones |
+| `/app/resultados` | Administrador | Reporte por profesor (imprimible) |
+| `/app/sesiones` | Administrador | Sesiones, contadores y bitácora |
+| `/app/cuestionarios` | Administrador | Cuestionarios versionados y sus preguntas |
+| `/app/catalogos` | Administrador | Materias, profesores, grupos e imparticiones |
 
 ## Documentación
 
@@ -91,7 +110,7 @@ npm test                              # pruebas unitarias (Vitest)
 
 ## Flujo de una evaluación
 
-1. El administrador registra materias, profesores, grupos e imparticiones.
+1. El administrador inicia sesión y registra materias, profesores, grupos e imparticiones.
 2. Publica el cuestionario de 12 preguntas.
 3. Crea una sesión para el grupo con fecha y hora de inicio y fin.
 4. Los alumnos entran a `/evaluacion` con la clave del grupo. Cada dispositivo recibe un

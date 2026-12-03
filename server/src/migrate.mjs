@@ -30,6 +30,30 @@ async function runFile(pool, file) {
   }
 }
 
+async function migrarAuth(pool) {
+  const [cols] = await pool.query(
+    `SELECT column_name AS name FROM information_schema.columns
+     WHERE table_schema = DATABASE() AND table_name = 'admin_perfil'`,
+  );
+  const names = new Set(cols.map((c) => String(c.name).toLowerCase()));
+  if (!names.has('email')) {
+    await pool.query(`ALTER TABLE admin_perfil ADD COLUMN email varchar(190) NULL`);
+    console.log('OK columna admin_perfil.email');
+  }
+  if (!names.has('password_hash')) {
+    await pool.query(`ALTER TABLE admin_perfil ADD COLUMN password_hash varchar(255) NULL`);
+    console.log('OK columna admin_perfil.password_hash');
+  }
+  const [[idx]] = await pool.query(
+    `SELECT COUNT(*) AS n FROM information_schema.statistics
+     WHERE table_schema = DATABASE() AND table_name = 'admin_perfil' AND index_name = 'uq_admin_email'`,
+  );
+  if (Number(idx.n) === 0) {
+    await pool.query(`ALTER TABLE admin_perfil ADD UNIQUE KEY uq_admin_email (email)`);
+    console.log('OK índice admin_perfil.uq_admin_email');
+  }
+}
+
 async function main() {
   loadEnv();
   const cmd = process.argv[2] || 'apply';
@@ -56,6 +80,7 @@ async function main() {
         await runFile(pool, fp);
         console.log(`OK ${f}`);
       }
+      await migrarAuth(pool);
     } else if (cmd === 'status') {
       const [rows] = await pool.query(
         `SELECT table_name, table_rows FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY table_name`

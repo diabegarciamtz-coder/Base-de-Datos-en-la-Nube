@@ -1,6 +1,6 @@
 # Contrato: catálogos
 
-Panel administrativo abierto. El front consume la API (`/api/catalogos/...`); la API
+Solo el administrador con sesión iniciada. El front consume la API (`/api/catalogos/...`); la API
 aplica las validaciones y restricciones de la base de datos.
 
 ## Tablas
