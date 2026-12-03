@@ -30,6 +30,7 @@ export function getDbConfig() {
     user,
     password,
     database,
+    charset: 'utf8mb4',
     waitForConnections: true,
     connectionLimit: 5,
     queueLimit: 0,

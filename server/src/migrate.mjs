@@ -72,7 +72,7 @@ async function main() {
 
   try {
     if (cmd === 'apply' || cmd === 'reset') {
-      const files = ['01_tidb_schema.sql', '05_tidb_seed.sql'];
+      const files = ['01_tidb_schema.sql', '05_tidb_seed.sql', '06_limpieza_catalogos.sql'];
       for (const f of files) {
         const fp = path.join(dbDir, f);
         if (!fs.existsSync(fp)) throw new Error(`No existe ${f}`);

@@ -14,7 +14,6 @@ const MENU: MenuItem[] = [
   { label: 'Sesiones', path: '/app/sesiones' },
   { label: 'Cuestionarios', path: '/app/cuestionarios' },
   { label: 'Catálogos', path: '/app/catalogos' },
-  { label: 'Evaluación (alumnos)', path: '/evaluacion' },
 ];
 
 @Component({

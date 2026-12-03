@@ -25,7 +25,12 @@ const TOKEN_TTL_MS = 1000 * 60 * 60 * 12;
 
 function md5(s) { return crypto.createHash('md5').update(s).digest('hex'); }
 function uuid() { return crypto.randomUUID(); }
-const ah = (fn) => (req, res) => fn(req, res).catch((e) => res.status(500).json({ message: maskError(e) }));
+const ah = (fn) => (req, res) => fn(req, res).catch((e) => {
+  if (e && e.code === 'ER_DUP_ENTRY') {
+    return res.status(409).json({ message: 'Ya existe un registro con ese valor. Revisa los datos duplicados.' });
+  }
+  res.status(500).json({ message: maskError(e) });
+});
 
 function scrypt(password, salt) {
   return new Promise((resolve, reject) => {

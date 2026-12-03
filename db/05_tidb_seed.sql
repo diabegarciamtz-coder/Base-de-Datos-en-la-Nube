@@ -2,12 +2,12 @@
 
 insert ignore into materia (nombre) values
   ('Idioma Extranjero'),
-  ('Seguridad Informatica'),
-  ('Etica y Legislacion en Tecnologias de la Informacion'),
-  ('Formulacion de Proyectos de Tecnologias'),
+  ('Seguridad Informática'),
+  ('Ética y Legislación en Tecnologías de la Información'),
+  ('Formulación de Proyectos de Tecnologías'),
   ('Fundamentos de Inteligencia Artificial'),
   ('Habilidades Gerenciales'),
-  ('Ingles VI'),
+  ('Inglés VI'),
   ('Base de Datos en la Nube');
 
 insert into profesor (nombre, apellidos)
@@ -80,12 +80,12 @@ select g.id_grupo, p.id_profesor, m.id_materia
 from grupo g
 join (
   select 'Idioma Extranjero' materia, 'Veronica' nombre, 'Hernandez Monzon' apellidos
-  union all select 'Seguridad Informatica','Josue Gerardo','Reyna Ibarra'
-  union all select 'Etica y Legislacion en Tecnologias de la Informacion','Victor Noel','Garcia Valencia'
-  union all select 'Formulacion de Proyectos de Tecnologias','Juana Andrea','Godoy Barrera'
+  union all select 'Seguridad Informática','Josue Gerardo','Reyna Ibarra'
+  union all select 'Ética y Legislación en Tecnologías de la Información','Victor Noel','Garcia Valencia'
+  union all select 'Formulación de Proyectos de Tecnologías','Juana Andrea','Godoy Barrera'
   union all select 'Fundamentos de Inteligencia Artificial','Eric','Domenzain Morales'
   union all select 'Habilidades Gerenciales','Beatriz','Guerrero Aguilar'
-  union all select 'Ingles VI','Cesar Alejandro','Salazar Delgado'
+  union all select 'Inglés VI','Cesar Alejandro','Salazar Delgado'
   union all select 'Base de Datos en la Nube','Ricardo','Muro Gomez'
 ) t on 1=1
 join materia m on m.nombre = t.materia
