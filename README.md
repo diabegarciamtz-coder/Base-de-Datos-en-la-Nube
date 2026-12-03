@@ -46,7 +46,7 @@ Los profesores no acceden al sistema. El administrador imprime **un PDF por prof
    `ADMIN_PASSWORD` **cada vez que inicia**. Cambia esos valores antes de publicar la
    aplicación.
 
-3. Aplica el esquema y los datos iniciales:
+3. Aplica el esquema y los datos iniciales (**solo la primera vez** o si la base está vacía):
 
    ```bash
    npm run db:tidb:apply -- --env-file ".env"
@@ -57,6 +57,17 @@ Los profesores no acceden al sistema. El administrador imprime **un PDF por prof
    ```bash
    npm run db:tidb:status -- --env-file ".env"
    ```
+
+   La base vive en TiDB Cloud: **todas las computadoras usan la misma** y no hay que
+   volver a aplicar el esquema en cada una.
+
+4. Arranca la API y el frontend juntos:
+
+   ```bash
+   npm start
+   ```
+
+   Abre `http://localhost:4200` y entra con `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 
 ## Autenticación
 
@@ -84,12 +95,15 @@ sesiones y reportes.
 ## Desarrollo
 
 ```bash
-npm run server -- --env-file ".env"   # API en http://localhost:3000
-npm start                             # frontend en http://localhost:4200
-npm run build                         # compila a dist/
-npm run lint                          # análisis estático
-npm test                              # pruebas unitarias (Vitest)
+npm start        # API (3000) + frontend (4200) en un solo comando
+npm run start:web  # solo el frontend
+npm run server -- --env-file ".env"  # solo la API
+npm run build    # compila a dist/
+npm run lint     # análisis estático
+npm test         # pruebas unitarias (Vitest)
 ```
+
+`npm start` requiere el archivo `.env` en la raíz. Si falta, el comando lo indica.
 
 ## Rutas
 
