@@ -10,7 +10,7 @@
 // =====================================================================
 
 // ---------------------------------------------------------------------
-// AdministraciÃ³n
+// Administración
 // ---------------------------------------------------------------------
 export interface AdminPerfil {
   id: string;
@@ -21,7 +21,7 @@ export interface AdminPerfil {
 }
 
 // ---------------------------------------------------------------------
-// CatÃ¡logo acadÃ©mico
+// Catálogo académico
 // ---------------------------------------------------------------------
 export interface Materia {
   id_materia: number;
@@ -84,7 +84,7 @@ export interface PreguntaInput {
 }
 
 // ---------------------------------------------------------------------
-// Ventana de evaluaciÃ³n
+// Ventana de evaluación
 // ---------------------------------------------------------------------
 export type SesionEstado = 'programada' | 'abierta' | 'cerrada';
 
@@ -134,7 +134,7 @@ export interface NuevaSesion {
 }
 
 // ---------------------------------------------------------------------
-// Formulario anÃ³nimo
+// Formulario anónimo
 // ---------------------------------------------------------------------
 export interface ProfesorFormulario {
   id_imparticion: number;

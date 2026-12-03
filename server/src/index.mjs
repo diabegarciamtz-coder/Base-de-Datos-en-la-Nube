@@ -431,7 +431,16 @@ app.post('/api/sesiones', auth, ah(async (req, res) => {
 }));
 app.post('/api/sesiones/:id/abrir', auth, ah(async (req, res) => {
   const id=Number(req.params.id);
-  await q(`UPDATE sesion SET estado='abierta', abierta_en=NOW(6), abierta_por=? WHERE id_sesion=? AND estado IN ('programada','abierta')`, [req.admin.id,id]);
+  const [[ses]] = await q(`SELECT estado, GREATEST(TIMESTAMPDIFF(MINUTE, inicio, fin), 60) dur FROM sesion WHERE id_sesion=?`, [id]);
+  if (!ses) return res.status(404).json({ message: 'La sesión no existe.' });
+  const duracion = Number(ses.dur) || 120;
+  // Si la ventana ya venció (o la sesión estaba cerrada), se abre con una ventana nueva.
+  const [resultado] = await q(
+    `UPDATE sesion SET estado='abierta', abierta_en=NOW(6), cerrada_en=NULL, abierta_por=?,
+       inicio=IF(NOW(6)>=fin, NOW(6), LEAST(inicio, NOW(6))),
+       fin=IF(NOW(6)>=fin, DATE_ADD(NOW(6), INTERVAL ? MINUTE), fin)
+     WHERE id_sesion=?`, [req.admin.id, duracion, id]);
+  if (!resultado.affectedRows) return res.status(409).json({ message: 'No fue posible abrir la sesión.' });
   await q(`INSERT INTO sesion_evento (id_sesion,accion,id_admin) VALUES (?,'abierta',?)`, [id, req.admin.id]);
   res.json({ok:true});
 }));

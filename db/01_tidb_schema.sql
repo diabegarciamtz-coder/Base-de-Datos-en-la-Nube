@@ -2,16 +2,16 @@
 -- 01_tidb_schema.sql - Esquema migratorio a TiDB/MySQL 8
 -- Esquema para TiDB Cloud (MySQL 8)
 -- =====================================================================
--- NOTAS DE MIGRACIÃ“N Postgres -> TiDB/MySQL 8:
+-- NOTAS DE MIGRACIÓN Postgres -> TiDB/MySQL 8:
 -- 1. uuid -> CHAR(36) con formato 'xxxx-xxxx-xxxx-xxxx-xxxx'
 -- 2. generated always as identity -> AUTO_INCREMENT
--- 3. timestamptz -> DATETIME(6) (hora UTC, conversiÃ³n en la app)
+-- 3. timestamptz -> DATETIME(6) (hora UTC, conversión en la app)
 -- 4. boolean -> TINYINT(1) (1=True, 0=False)
 -- 5. jsonb -> JSON
 -- 6. ILIKE -> LIKE con collation utf8mb4_0900_ai_ci o se usa LOWER()
 -- 7. RETURNING -> no disponible en MySQL 8; usar LAST_INSERT_ID()
 -- 8. Triggers PL/pgSQL -> migrate a validaciones en backend (Node/Go)
--- 9. RLS (Row Level Security) -> migrate a lÃ³gica de backend
+-- 9. RLS (Row Level Security) -> migrate a lógica de backend
 -- 10. views con security_invoker -> quitar; MySQL siempre usa privilegios del usuario
 -- 11. Versionado de cuestionarios: nuevas tablas y vistas incluidas abajo
 -- =====================================================================
@@ -30,7 +30,7 @@ create table if not exists admin_perfil (
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_0900_ai_ci;
 
 -- -----------------------------------------------------------------
--- 2. CatÃ¡logo acadÃ©mico
+-- 2. Catálogo académico
 -- -----------------------------------------------------------------
 -- Materias
 create table if not exists materia (
@@ -93,7 +93,7 @@ create table if not exists pregunta (
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_0900_ai_ci;
 
 -- -----------------------------------------------------------------
--- 4. Ventana de evaluaciÃ³n
+-- 4. Ventana de evaluación
 -- -----------------------------------------------------------------
 -- Sesiones
 create table if not exists sesion (
@@ -114,14 +114,14 @@ create table if not exists sesion (
   constraint sesion_periodo_valido check (fin > inicio)
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_0900_ai_ci;
 
--- Ãndice: sesiÃ³n abierta por grupo (Ãºtil para la regla "una sola sesiÃ³n abierta por grupo")
+-- Índice: sesión abierta por grupo (útil para la regla "una sola sesión abierta por grupo")
 create index if not exists ix_sesion_grupo_estado on sesion (id_grupo, estado);
 
 create index if not exists ix_sesion_grupo_inicio
   on sesion (id_grupo, inicio desc);
 
 -- -----------------------------------------------------------------
--- 5. ParticipaciÃ³n anÃ³nima
+-- 5. Participación anónima
 -- -----------------------------------------------------------------
 create table if not exists participacion (
   id_participacion bigint not null auto_increment primary key,
@@ -172,7 +172,7 @@ create index if not exists ix_comentario_imparticion
   on comentario (id_imparticion);
 
 -- -----------------------------------------------------------------
--- 7. Eventos de sesiÃ³n (bitÃ¡cora)
+-- 7. Eventos de sesión (bitácora)
 -- -----------------------------------------------------------------
 create table if not exists sesion_evento (
   id_evento bigint not null auto_increment primary key,
@@ -190,7 +190,7 @@ create index if not exists ix_sesion_evento_sesion
 -- Versionado de cuestionarios
 -- =====================================================================
 
--- Estados: borrador, vigente, histÃ³rica
+-- Estados: borrador, vigente, histórica
 create table if not exists version_cuestionario (
   id_version bigint not null auto_increment primary key,
   numero_version int not null,
@@ -201,7 +201,7 @@ create table if not exists version_cuestionario (
   constraint version_cuestionario_numero_uniq unique (numero_version)
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_0900_ai_ci;
 
--- Preguntas ligadas a una versiÃ³n especÃ­fica (una pregunta puede existir en varias versiones con distinto texto/orden)
+-- Preguntas ligadas a una versión específica (una pregunta puede existir en varias versiones con distinto texto/orden)
 create table if not exists pregunta_version (
   id_pregunta_version bigint not null auto_increment primary key,
   id_version bigint not null references version_cuestionario (id_version) on delete cascade,
@@ -211,16 +211,16 @@ create table if not exists pregunta_version (
   constraint pregunta_version_uniq unique (id_version, numero)
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_0900_ai_ci;
 
--- MigraciÃ³n: versiÃ³n 1 (la que existe hoy) se crea automÃ¡ticamente al aplicar el schema
--- y se marca como vigente. Los datos seed insertan aquÃ­ tambiÃ©n.
+-- Migración: versión 1 (la que existe hoy) se crea automáticamente al aplicar el schema
+-- y se marca como vigente. Los datos seed insertan aquí también.
 
--- VersiÃ³n actual vigente (solo una fila debe tener estado='vigente')
+-- Versión actual vigente (solo una fila debe tener estado='vigente')
 create table if not exists version_actual (
   id_version bigint not null references version_cuestionario (id_version) on delete cascade
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_0900_ai_ci;
 
 -- -----------------------------------------------------------------
--- Versiones histÃ³ricas (lectura only)
+-- Versiones históricas (lectura only)
 -- -----------------------------------------------------------------
 create or replace view v_historial_versiones as
 select
@@ -235,9 +235,9 @@ where v.estado in ('historica', 'vigente')
 order by v.numero_version desc;
 
 -- -----------------------------------------------------------------
--- Preguntas de la versiÃ³n vigente (cargadas en /evaluacion)
+-- Preguntas de la versión vigente (cargadas en /evaluacion)
 -- -----------------------------------------------------------------
-create or replace view v_preguntas_versiÃ³n_vigente as
+create or replace view v_preguntas_versión_vigente as
 select
   pv.id_pregunta_version,
   pv.numero,
@@ -249,7 +249,7 @@ where v.estado = 'vigente'
 order by pv.numero;
 
 -- -----------------------------------------------------------------
--- Respuestas ligadas a una versiÃ³n (para reporte histÃ³rico)
+-- Respuestas ligadas a una versión (para reporte histórico)
 -- -----------------------------------------------------------------
 create or replace view v_respuestas_por_version as
 select

@@ -642,6 +642,7 @@ export class CatalogosPageComponent implements OnInit {
   }
 
   async eliminarAsignacion(imparticion: ImparticionDetalle): Promise<void> {
+    this.cerrarEliminar();
     const tieneRespuestas = await this.servicio.tieneRespuestas(imparticion.id_imparticion);
     if (tieneRespuestas) {
       this.notifications.warning(

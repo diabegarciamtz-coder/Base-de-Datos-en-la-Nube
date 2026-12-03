@@ -1,6 +1,7 @@
 ﻿import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { EvaluacionService } from '../../core/data/evaluacion.service';
+import type { BorradorLocal } from '../../core/data/evaluacion.service';
 import {
   EstadoParticipacion,
   EntradaSesion,
@@ -28,14 +29,14 @@ interface ResumenParticipacion {
         <div class="encuesta__header-inner">
           <div>
             <p class="encuesta__universidad">Universidad del Norte de Guanajuato</p>
-            <h1>EvaluaciÃ³n docente</h1>
+            <h1>Evaluación docente</h1>
           </div>
           <div class="encuesta__header-derecha">
             @if (resumen(); as datos) {
-              <span class="encuesta__grupo">Grupo {{ datos.grupo }} Â· {{ datos.codigo }}</span>
+              <span class="encuesta__grupo">Grupo {{ datos.grupo }} · {{ datos.codigo }}</span>
             }
             @if (pantalla() === 'formulario' || pantalla() === 'enviado') {
-              <button type="button" class="encuesta__logout" (click)="salir()">Salir</button>
+              <button type="button" class="encuesta__logout" (click)="intentarSalir()">Salir</button>
             }
           </div>
         </div>
@@ -45,7 +46,7 @@ interface ResumenParticipacion {
         @switch (pantalla()) {
           @case ('cargando') {
             <section class="card" aria-busy="true">
-              <app-loader label="Recuperando tu evaluaciÃ³nâ€¦" />
+              <app-loader label="Recuperando tu evaluación…" />
             </section>
           }
 
@@ -53,8 +54,8 @@ interface ResumenParticipacion {
             <section class="card entrada" aria-labelledby="entrada-titulo">
               <h2 id="entrada-titulo">Entra con la clave de tu grupo</h2>
               <p>
-                No necesitas cuenta ni contraseÃ±a. La clave te la proporciona tu profesor o la
-                coordinaciÃ³n acadÃ©mica.
+                No necesitas cuenta ni contraseña. La clave te la proporciona tu profesor o la
+                coordinación académica.
               </p>
 
               <form (submit)="entrar($event)" novalidate>
@@ -72,7 +73,7 @@ interface ResumenParticipacion {
                     [value]="clave()"
                     (input)="cambiarClave($event)"
                   />
-                  <p class="field-hint">Puedes escribirla en mayÃºsculas o minÃºsculas.</p>
+                  <p class="field-hint">Puedes escribirla en mayúsculas o minúsculas.</p>
                 </div>
 
                 @if (error()) {
@@ -80,14 +81,14 @@ interface ResumenParticipacion {
                 }
 
                 <button class="btn btn--block" type="submit" [disabled]="cargandoEntrada()">
-                  {{ cargandoEntrada() ? 'Validando grupoâ€¦' : 'Comenzar evaluaciÃ³n' }}
+                  {{ cargandoEntrada() ? 'Validando grupo…' : 'Comenzar evaluación' }}
                 </button>
                 <button class="btn btn--ghost" type="button" (click)="regresar()">Regresar</button>
               </form>
 
               <p class="aviso">
-                <strong>Tu evaluaciÃ³n es anÃ³nima.</strong> No se guarda tu nombre ni tu matrÃ­cula.
-                Solo se registra un cÃ³digo de participaciÃ³n para evitar envÃ­os duplicados.
+                <strong>Tu evaluación es anónima.</strong> No se guarda tu nombre ni tu matrícula.
+                Solo se registra un código de participación para evitar envíos duplicados.
               </p>
             </section>
           }
@@ -100,14 +101,14 @@ interface ResumenParticipacion {
 
             @if (cerrada()) {
               <p class="notice notice--warning" role="alert">
-                La ventana de evaluaciÃ³n ya cerrÃ³. Tus respuestas no se enviaron; conserva este
-                avance e informa a la coordinaciÃ³n.
+                La ventana de evaluación ya cerró. Tus respuestas no se enviaron; conserva este
+                avance e informa a la coordinación.
               </p>
             }
 
             <section class="card">
               <h2>Preguntas</h2>
-              <ol class="preguntas" aria-label="Preguntas de la evaluaciÃ³n">
+              <ol class="preguntas" aria-label="Preguntas de la evaluación">
                 @for (pregunta of preguntas(); track pregunta.id_pregunta) {
                   <li class="pregunta">
                     <span class="pregunta__codigo">P{{ pregunta.numero }}</span>
@@ -167,13 +168,13 @@ interface ResumenParticipacion {
                 @for (profesor of profesores(); track profesor.id_imparticion) {
                   <div class="comentario">
                     <label class="comentario__etiqueta" [attr.for]="'comentario-' + profesor.id_imparticion">
-                      {{ profesor.profesor }} <span>Â· {{ profesor.materia }}</span>
+                      {{ profesor.profesor }} <span>· {{ profesor.materia }}</span>
                     </label>
                     <textarea
                       [id]="'comentario-' + profesor.id_imparticion"
                       rows="3"
                       maxlength="500"
-                      placeholder="Comentario opcional (mÃ¡ximo 500 caracteres)"
+                      placeholder="Comentario opcional (máximo 500 caracteres)"
                       [value]="comentario(profesor.id_imparticion)"
                       [disabled]="cerrada() || enviando()"
                       (input)="cambiarComentario(profesor.id_imparticion, $event)"
@@ -210,7 +211,7 @@ interface ResumenParticipacion {
                   [attr.aria-disabled]="!puedeEnviar()"
                   (click)="abrirConfirmacion()"
                 >
-                  {{ enviando() ? 'Enviandoâ€¦' : 'Enviar evaluaciÃ³n' }}
+                  {{ enviando() ? 'Enviando…' : 'Enviar evaluación' }}
                 </button>
               </div>
             </section>
@@ -218,13 +219,13 @@ interface ResumenParticipacion {
 
           @case ('enviado') {
             <section class="card exito" aria-labelledby="exito-titulo">
-              <h2 id="exito-titulo">Â¡EvaluaciÃ³n enviada!</h2>
+              <h2 id="exito-titulo">¡Evaluación enviada!</h2>
               <p>
-                Tus respuestas se registraron de forma anÃ³nima con el cÃ³digo
+                Tus respuestas se registraron de forma anónima con el código
                 <strong>{{ resumen()?.codigo }}</strong>.
               </p>
               <p class="notice notice--info">
-                No es posible modificarlas. Ya puedes cerrar esta ventana; no se muestra ningÃºn
+                No es posible modificarlas. Ya puedes cerrar esta ventana; no se muestra ningún
                 resultado al alumno.
               </p>
               <button type="button" class="btn" (click)="salir()">Finalizar</button>
@@ -236,13 +237,54 @@ interface ResumenParticipacion {
 
     <app-confirm-dialog
       [visible]="mostrarConfirmacion()"
-      title="Enviar evaluaciÃ³n"
-      [message]="'Se enviarÃ¡n ' + total() + ' calificaciones y quedarÃ¡n bloqueadas. Â¿Deseas continuar?'"
-      confirmLabel="SÃ­, enviar"
+      title="Enviar evaluación"
+      [message]="'Se enviarán ' + total() + ' calificaciones y quedarán bloqueadas. ¿Deseas continuar?'"
+      confirmLabel="Sí, enviar"
       id="enviar"
       (confirmed)="enviar()"
       (cancelled)="mostrarConfirmacion.set(false)"
     />
+
+    @if (mostrarSalir()) {
+      <div class="dialog-backdrop">
+        <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-salir-titulo">
+          <h2 id="dialog-salir-titulo">¿Guardar tu avance?</h2>
+          <p>
+            Puedes guardar las calificaciones y comentarios que llevas para continuar después en
+            este dispositivo. Si sales sin guardar, se perderá el avance de esta sesión.
+          </p>
+          <div class="dialog__actions">
+            <button type="button" class="btn btn--ghost" (click)="cancelarSalir()">Seguir aquí</button>
+            <button type="button" class="btn btn--ghost" (click)="confirmarSalirSinGuardar()">
+              Salir sin guardar
+            </button>
+            <button type="button" class="btn btn--primary" (click)="confirmarGuardarYSalir()">
+              Guardar y salir
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+
+    @if (mostrarRestaurar()) {
+      <div class="dialog-backdrop">
+        <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-restaurar-titulo">
+          <h2 id="dialog-restaurar-titulo">¿Recuperar tu avance?</h2>
+          <p>
+            Encontramos respuestas guardadas en este dispositivo. ¿Quieres continuar donde te
+            quedaste o empezar desde cero?
+          </p>
+          <div class="dialog__actions">
+            <button type="button" class="btn btn--ghost" (click)="descartarProgreso()">
+              Empezar de 0
+            </button>
+            <button type="button" class="btn btn--primary" (click)="restaurarProgreso()">
+              Recuperar avance
+            </button>
+          </div>
+        </section>
+      </div>
+    }
   `,
   styles: [
     `
@@ -288,6 +330,11 @@ interface ResumenParticipacion {
       .btn--primary { min-height: 48px; padding: 0 24px; border-radius: 8px; font-size: 16px; font-weight: 700; background: #1f3a5f; border-color: #1f3a5f; }
       .btn--primary[aria-disabled='true'] { background: #c5cbd3; border-color: #c5cbd3; color: #1b2430; cursor: not-allowed; }
       .exito { display: grid; gap: 12px; justify-items: start; max-width: 640px; margin: 24px auto 0; }
+      .dialog-backdrop { position: fixed; inset: 0; z-index: 1500; display: grid; place-items: center; padding: 1rem; background: rgb(15 23 42 / 55%); }
+      .dialog { width: min(30rem, 100%); background: var(--surface); border-radius: 1rem; padding: 1.5rem; box-shadow: var(--shadow-lg); }
+      .dialog h2 { margin-top: 0; font-size: 1.15rem; }
+      .dialog p { color: var(--text-muted); line-height: 1.5; }
+      .dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem; }
       @media (max-width: 640px) {
         .encuesta__header { padding: 20px 16px; }
         .encuesta__header-inner, .encuesta__header-derecha { align-items: flex-start; flex-direction: column; gap: 10px; }
@@ -357,6 +404,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
   antesDeSalir(event: BeforeUnloadEvent): void {
     if (this.cambiosSinEnviar && this.pantalla() === 'formulario') {
       event.preventDefault();
+      event.returnValue = '';
     }
   }
 
@@ -375,7 +423,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
     event.preventDefault();
     const clave = this.clave().trim().toUpperCase();
     if (!/^[A-Z0-9][A-Z0-9_-]{1,19}$/.test(clave)) {
-      this.error.set('La clave del grupo debe tener entre 2 y 20 caracteres (letras, nÃºmeros, guion o guion bajo).');
+      this.error.set('La clave del grupo debe tener entre 2 y 20 caracteres (letras, números, guion o guion bajo).');
       return;
     }
     this.error.set('');
@@ -384,7 +432,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
     try {
       const entrada = await this.servicio.entrar(clave);
       if (!entrada.ok || !entrada.token) {
-        this.error.set(entrada.mensaje ?? 'No fue posible entrar a la evaluaciÃ³n.');
+        this.error.set(entrada.mensaje ?? 'No fue posible entrar a la evaluación.');
         this.pantalla.set('entrada');
         return;
       }
@@ -424,12 +472,14 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
       }
       this.respuestas.update((actuales) => ({ ...actuales, [celda]: numero }));
     }
+    this.cambiosSinEnviar = true;
     this.guardarBorrador();
   }
 
   cambiarComentario(idImparticion: number, event: Event): void {
     const texto = (event.target as HTMLTextAreaElement).value.slice(0, 500);
     this.comentarios.update((actuales) => ({ ...actuales, [idImparticion]: texto }));
+    this.cambiosSinEnviar = true;
     this.guardarBorrador();
   }
 
@@ -472,15 +522,22 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
       );
       if (!resultado.ok) {
         this.cerrada.set(resultado.codigo === 'SESION_CERRADA');
-        this.error.set(resultado.mensaje ?? 'No fue posible enviar la evaluaciÃ³n.');
+        this.error.set(resultado.mensaje ?? 'No fue posible enviar la evaluación.');
         return;
       }
       this.servicio.limpiarBorrador(this.token);
+      this.cambiosSinEnviar = false;
       this.pantalla.set('enviado');
     } catch (error) {
-      this.error.set(mensaje(error, 'No fue posible enviar. Revisa tu conexiÃ³n e intÃ©ntalo de nuevo.'));
+      this.error.set(mensaje(error, 'No fue posible enviar. Revisa tu conexión e inténtalo de nuevo.'));
     } finally {
       this.enviando.set(false);
+    }
+  }
+
+  async intentarSalir(): Promise<void> {
+    if (await this.puedeSalir()) {
+      this.salir();
     }
   }
 
@@ -541,6 +598,10 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
     this.cerrada.set(false);
     this.error.set('');
     this.guardado.set('');
+    this.cambiosSinEnviar = false;
+    this.mostrarSalir.set(false);
+    this.mostrarRestaurar.set(false);
+    this.mostrarConfirmacion.set(false);
     this.pantalla.set('entrada');
   }
 
@@ -563,16 +624,15 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
     });
     this.formulario.set(datos.formulario ?? { sesiones: [], preguntas: [] });
 
-    const borrador = this.servicio.leerBorrador(token);
-    if (borrador) {
-      this.respuestas.set(this.limpiarRespuestas(borrador.respuestas, datos.formulario));
-      this.comentarios.set(borrador.comentarios);
-      this.guardado.set('Avance recuperado de este dispositivo.');
-    }
-
     if ('enviada' in datos && datos.enviada) {
+      this.servicio.limpiarBorrador(token);
       this.pantalla.set('enviado');
       return;
+    }
+
+    const borrador = this.servicio.leerBorrador(token);
+    if (borrador && this.borradorTieneContenido(borrador)) {
+      this.mostrarRestaurar.set(true);
     }
 
     if ('sesion_abierta' in datos && datos.sesion_abierta === false) {
@@ -588,13 +648,13 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
       if (!estado.ok) {
         this.servicio.limpiarToken();
         this.token = '';
-        this.error.set(estado.mensaje ?? 'La participaciÃ³n ya no es vÃ¡lida.');
+        this.error.set(estado.mensaje ?? 'La participación ya no es válida.');
         this.pantalla.set('entrada');
         return;
       }
       this.aplicar(estado, token);
     } catch (error) {
-      this.error.set(mensaje(error, 'No fue posible recuperar tu evaluaciÃ³n.'));
+      this.error.set(mensaje(error, 'No fue posible recuperar tu evaluación.'));
       this.pantalla.set('entrada');
     }
   }
@@ -617,7 +677,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
         this.guardarBorrador();
       }
     } catch {
-      // Sin conexiÃ³n: el borrador local sigue disponible.
+      // Sin conexión: el borrador local sigue disponible.
     }
   }
 
@@ -626,7 +686,7 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
       return;
     }
     this.servicio.guardarBorrador(this.token, this.respuestas(), this.comentarios());
-    this.guardado.set('Avance guardado automÃ¡ticamente en este dispositivo.');
+    this.guardado.set('Avance guardado automáticamente en este dispositivo.');
   }
 
   private respuestasParaEnvio(): { id_imparticion: number; id_pregunta: number; puntuacion: number }[] {
@@ -667,6 +727,13 @@ export class EvaluacionPageComponent implements OnInit, OnDestroy {
 
   private claveCelda(idImparticion: number, idPregunta: number): string {
     return `${idImparticion}:${idPregunta}`;
+  }
+
+  private borradorTieneContenido(borrador: BorradorLocal): boolean {
+    return (
+      Object.keys(borrador.respuestas ?? {}).length > 0 ||
+      Object.values(borrador.comentarios ?? {}).some((texto) => texto.trim().length > 0)
+    );
   }
 }
 
