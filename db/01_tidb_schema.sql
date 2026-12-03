@@ -1,6 +1,6 @@
 ﻿-- =====================================================================
 -- 01_tidb_schema.sql - Esquema migratorio a TiDB/MySQL 8
--- Adaptado desde el esquema Postgres/Supabase original
+-- Esquema para TiDB Cloud (MySQL 8)
 -- =====================================================================
 -- NOTAS DE MIGRACIÃ“N Postgres -> TiDB/MySQL 8:
 -- 1. uuid -> CHAR(36) con formato 'xxxx-xxxx-xxxx-xxxx-xxxx'
@@ -17,7 +17,7 @@
 -- =====================================================================
 
 -- -----------------------------------------------------------------
--- 1. Administradores (supabase auth -> perfil local)
+-- 1. Perfil de auditoría del panel administrativo
 -- -----------------------------------------------------------------
 create table if not exists admin_perfil (
   id char(36) primary key,

@@ -1,7 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminGuard, loginGuard } from './core/auth/auth.guard';
 import { MainLayoutComponent } from './shared/layout/main-layout.component';
-import { LoginComponent } from './features/login/login.component';
 import { ForbiddenComponent } from './features/pages/forbidden.component';
 import { NotFoundComponent } from './features/pages/not-found.component';
 import { ErrorPageComponent } from './features/pages/error-page.component';
@@ -9,10 +7,7 @@ import { EvaluacionPageComponent } from './features/evaluacion/evaluacion-page.c
 import { evaluacionDeactivateGuard } from './features/evaluacion/evaluacion-deactivate.guard';
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'login' },
-
-  // Acceso del administrador (Supabase Auth).
-  { path: 'login', component: LoginComponent, canActivate: [loginGuard], title: 'Acceso administrador' },
+  { path: '', pathMatch: 'full', redirectTo: 'app/resultados' },
 
   // Acceso anónimo del alumno: únicamente con la clave de su grupo.
   {
@@ -26,10 +21,10 @@ export const routes: Routes = [
   { path: '404', component: NotFoundComponent, title: 'Página no encontrada' },
   { path: 'error', component: ErrorPageComponent, title: 'Error del sistema' },
 
+  // Panel administrativo abierto (sin autenticación).
   {
     path: 'app',
     component: MainLayoutComponent,
-    canActivate: [adminGuard],
     children: [
       {
         path: 'catalogos',

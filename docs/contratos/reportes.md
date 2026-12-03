@@ -1,6 +1,6 @@
 # Contrato: reportes por profesor
 
-Solo el administrador autenticado. El resultado final es **un documento por profesor** con
+Panel administrativo abierto. El resultado final es **un documento por profesor** con
 todas sus materias y grupos: calificaciones por alumno, promociones por pregunta y comentarios.
 
 ## Vistas utilizadas

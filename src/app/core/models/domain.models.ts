@@ -1,12 +1,12 @@
 ﻿// =====================================================================
-// Modelos del dominio de evaluaciÃ³n docente.
+// Modelos del dominio de evaluación docente.
 //
-// El sistema tiene dos Ãºnicos actores:
-//   Â· Administrador: cuenta en Supabase Auth con perfil en admin_perfil.
-//   Â· Alumno: anÃ³nimo, entra con la clave de su grupo.
+// El sistema tiene dos únicos actores:
+//   · Panel administrativo: abierto, sin cuenta (perfil "sistema" en admin_perfil).
+//   · Alumno: anónimo, entra con la clave de su grupo.
 //
 // Los nombres de propiedades siguen el esquema de la base de datos para
-// que las respuestas de Supabase se puedan usar sin traducciÃ³n manual.
+// que las respuestas de la API se puedan usar sin traducción manual.
 // =====================================================================
 
 // ---------------------------------------------------------------------

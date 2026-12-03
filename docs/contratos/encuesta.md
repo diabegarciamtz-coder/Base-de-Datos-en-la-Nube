@@ -1,7 +1,7 @@
 # Contrato: encuesta del alumno (anónima)
 
 El alumno **no tiene cuenta**. Entra con la clave de su grupo y solo mientras exista una
-sesión vigente. Todo el flujo pasa por tres funciones RPC; `anon` no puede leer tablas.
+sesión vigente. Todo el flujo pasa por tres endpoints RPC de la API; el alumno no puede leer tablas.
 
 ## Identidad anónima
 

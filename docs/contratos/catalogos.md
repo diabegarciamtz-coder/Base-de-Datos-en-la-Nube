@@ -1,7 +1,7 @@
 # Contrato: catálogos
 
-Acceso exclusivo del administrador autenticado. El front usa el cliente de Supabase
-directamente; RLS exige `fn_es_admin()` en cada operación.
+Panel administrativo abierto. El front consume la API (`/api/catalogos/...`); la API
+aplica las validaciones y restricciones de la base de datos.
 
 ## Tablas
 
@@ -29,7 +29,7 @@ directamente; RLS exige `fn_es_admin()` en cada operación.
 | `id_grupo` | integer | Identidad. |
 | `clave` | text | Única, mayúsculas, la usan los alumnos (`GTI171`). |
 | `num_alumnos` | integer | Total del grupo; única fuente para el denominador. |
-| `activo` | boolean | Los inactivos no pueden iniciar sesión. |
+| `activo` | boolean | Los inactivos no pueden entrar a la evaluación. |
 
 ### `imparticion`
 
@@ -45,7 +45,7 @@ Restricción: `unique (id_grupo, id_profesor, id_materia)`.
 
 ## Operaciones del front (`CatalogosService`)
 
-| Método | Supabase |
+| Método | API |
 | --- | --- |
 | `materias(incluirInactivas)` | `select * from materia order by nombre` |
 | `guardarMateria({ id?, nombre, activo })` | `insert` o `update` |

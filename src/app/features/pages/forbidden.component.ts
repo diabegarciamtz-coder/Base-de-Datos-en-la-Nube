@@ -9,7 +9,7 @@ import { RouterLink } from '@angular/router';
       <span class="status-page__code" aria-hidden="true">403</span>
       <h1>Acceso no autorizado</h1>
       <p>No tienes permiso para ver esta sección del sistema.</p>
-      <a class="btn" routerLink="/login">Ir al panel</a>
+      <a class="btn" routerLink="/app/resultados">Ir al panel</a>
     </main>
   `,
   styles: [

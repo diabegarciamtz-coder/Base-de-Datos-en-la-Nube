@@ -9,7 +9,7 @@ import { RouterLink } from '@angular/router';
       <span class="status-page__code" aria-hidden="true">404</span>
       <h1>Página no encontrada</h1>
       <p>La ruta que buscas no existe o fue movida.</p>
-      <a class="btn" routerLink="/login">Volver al inicio</a>
+      <a class="btn" routerLink="/app/resultados">Volver al inicio</a>
     </main>
   `,
   styles: [

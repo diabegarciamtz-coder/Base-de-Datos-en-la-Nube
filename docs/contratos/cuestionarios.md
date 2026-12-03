@@ -1,6 +1,6 @@
 # Contrato: cuestionarios
 
-Solo el administrador autenticado. Un cuestionario es la versión del instrumento; sus
+Panel administrativo abierto. Un cuestionario es la versión del instrumento; sus
 preguntas se numeran automáticamente y se responden con enteros de 1 a 10.
 
 ## Tablas
@@ -38,7 +38,7 @@ Restricción: `unique (id_cuestionario, numero)`.
 
 ## Operaciones del front (`CuestionariosService`)
 
-| Método | Supabase |
+| Método | API |
 | --- | --- |
 | `listar(estado?)` | `cuestionario` con `preguntas:pregunta(...)` ordenadas por número |
 | `obtener(id)` | Igual, filtrado por `id_cuestionario` |

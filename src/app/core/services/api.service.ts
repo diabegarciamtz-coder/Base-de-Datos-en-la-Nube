@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 
 export const API_URL = 'http://localhost:3000/api';
 
@@ -7,16 +7,11 @@ export const API_URL = 'http://localhost:3000/api';
 export class ApiService {
   private readonly http = inject(HttpClient);
 
-  private headers(): { headers?: HttpHeaders } {
-    const token = localStorage.getItem('eval-admin-token');
-    return token ? { headers: new HttpHeaders({ Authorization: `Bearer ${token}` }) } : {};
-  }
-
-  get<T>(path: string) { return this.http.get<T>(`${API_URL}${path}`, this.headers()); }
-  post<T>(path: string, body: unknown) { return this.http.post<T>(`${API_URL}${path}`, body, this.headers()); }
-  put<T>(path: string, body: unknown) { return this.http.put<T>(`${API_URL}${path}`, body, this.headers()); }
-  patch<T>(path: string, body: unknown) { return this.http.patch<T>(`${API_URL}${path}`, body, this.headers()); }
-  delete<T>(path: string) { return this.http.delete<T>(`${API_URL}${path}`, this.headers()); }
+  get<T>(path: string) { return this.http.get<T>(`${API_URL}${path}`); }
+  post<T>(path: string, body: unknown) { return this.http.post<T>(`${API_URL}${path}`, body); }
+  put<T>(path: string, body: unknown) { return this.http.put<T>(`${API_URL}${path}`, body); }
+  patch<T>(path: string, body: unknown) { return this.http.patch<T>(`${API_URL}${path}`, body); }
+  delete<T>(path: string) { return this.http.delete<T>(`${API_URL}${path}`); }
 }
 
 export function mensajeError(error: unknown, porDefecto = 'No fue posible completar la operación.'): string {

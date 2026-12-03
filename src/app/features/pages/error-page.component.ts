@@ -9,7 +9,7 @@ import { RouterLink } from '@angular/router';
       <span class="status-page__code" aria-hidden="true">500</span>
       <h1>Algo salió mal</h1>
       <p>Ocurrió un error inesperado. Intenta recargar la página.</p>
-      <a class="btn" routerLink="/login">Ir al panel</a>
+      <a class="btn" routerLink="/app/resultados">Ir al panel</a>
     </main>
   `,
   styles: [
