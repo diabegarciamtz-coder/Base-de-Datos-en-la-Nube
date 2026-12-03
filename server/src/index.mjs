@@ -123,6 +123,10 @@ async function asegurarAdminSistema() {
 async function cerrarVencidas() {
   await q(`UPDATE sesion SET estado='cerrada', cerrada_en=COALESCE(cerrada_en,NOW(6)) WHERE estado='abierta' AND NOW(6) >= fin`);
 }
+// Margen para que un alumno que ya empezó pueda terminar y enviar aunque la ventana haya cerrado.
+const GRACIA_CIERRE_MIN = 30;
+// La comparación de horas se hace siempre con NOW(6) de la base para no depender del reloj del equipo.
+const SQL_ABIERTA = `(NOW(6) >= inicio AND NOW(6) < DATE_ADD(LEAST(fin, COALESCE(cerrada_en, fin)), INTERVAL ${GRACIA_CIERRE_MIN} MINUTE))`;
 async function formularioSesion(idSesion) {
   const [[ses]] = await q(`SELECT id_grupo, id_cuestionario FROM sesion WHERE id_sesion=?`, [idSesion]);
   if (!ses) return { sesiones: [], preguntas: [] };
@@ -226,10 +230,27 @@ app.post('/api/rpc/fn_entrar_sesion', ah(async (req, res) => {
   const [[grupo]] = await q(`SELECT * FROM grupo WHERE clave=? AND activo=1`, [clave]);
   if (!grupo) return res.json({ ok: false, codigo: 'GRUPO_INEXISTENTE', mensaje: 'La clave del grupo no existe.' });
   await cerrarVencidas();
-  const [[sesion]] = await q(
+  let [[sesion]] = await q(
     `SELECT * FROM sesion WHERE id_grupo=? AND estado IN ('programada','abierta') AND NOW(6)>=inicio AND NOW(6)<fin ORDER BY inicio DESC LIMIT 1`,
     [grupo.id_grupo]);
-  if (!sesion) return res.json({ ok: false, codigo: 'SIN_SESION', mensaje: `No hay una evaluación activa para el grupo ${grupo.clave} en este momento.` });
+  if (!sesion) {
+    // Quien ya había empezado puede volver a entrar mientras dure el margen de cierre,
+    // aunque la ventana se haya cerrado, para no perder el avance.
+    const [[previa]] = await q(
+      `SELECT p.id_participacion, p.token, p.numero, p.enviada_en,
+              s.id_sesion, s.id_grupo, s.id_cuestionario, s.estado, s.inicio, s.fin, s.cerrada_en, s.contador_participantes,
+              (${SQL_ABIERTA}) AS abierta_gracia
+       FROM participacion p JOIN sesion s ON s.id_sesion=p.id_sesion
+       WHERE s.id_grupo=? AND p.huella=? AND p.enviada_en IS NULL
+       ORDER BY s.inicio DESC LIMIT 1`, [grupo.id_grupo, huella]);
+    if (previa && !!previa.abierta_gracia) {
+      const formularioPrevio = await formularioSesion(previa.id_sesion);
+      return res.json({ ok: true, codigo: 'OK', token: previa.token, numero: previa.numero,
+        participacion: `${grupo.clave}_${previa.numero}`, grupo: grupo.clave, num_alumnos: grupo.num_alumnos,
+        sesion: { id_sesion: previa.id_sesion, inicio: previa.inicio, fin: previa.fin }, formulario: formularioPrevio });
+    }
+    return res.json({ ok: false, codigo: 'SIN_SESION', mensaje: `No hay una evaluación activa para el grupo ${grupo.clave} en este momento.` });
+  }
   if (sesion.estado === 'programada') await q(`UPDATE sesion SET estado='abierta', abierta_en=NOW(6) WHERE id_sesion=? AND estado='programada'`, [sesion.id_sesion]);
 
   const [[part]] = await q(`SELECT * FROM participacion WHERE id_sesion=? AND huella=?`, [sesion.id_sesion, huella]);
@@ -263,9 +284,9 @@ app.post('/api/rpc/fn_participacion', ah(async (req, res) => {
   const [[part]] = await q(`SELECT * FROM participacion WHERE token=?`, [token]);
   if (!part) return res.json({ ok: false, codigo: 'TOKEN_INVALIDO', mensaje: 'Este enlace ya no es válido. Vuelve a entrar con la clave de tu grupo.' });
   await cerrarVencidas();
-  const [[sesion]] = await q(`SELECT * FROM sesion WHERE id_sesion=?`, [part.id_sesion]);
+  const [[sesion]] = await q(`SELECT *, (${SQL_ABIERTA}) AS abierta_gracia FROM sesion WHERE id_sesion=?`, [part.id_sesion]);
   const [[grupo]] = await q(`SELECT * FROM grupo WHERE id_grupo=?`, [sesion.id_grupo]);
-  const abierta = sesion.estado === 'abierta' && new Date() >= new Date(sesion.inicio) && new Date() < new Date(sesion.fin);
+  const abierta = !!sesion.abierta_gracia;
   const formulario = await formularioSesion(sesion.id_sesion);
   return res.json({ ok: true, token: part.token, numero: part.numero, participacion: `${grupo.clave}_${part.numero}`, grupo: grupo.clave, num_alumnos: grupo.num_alumnos, enviada: !!part.enviada_en, sesion_abierta: abierta, sesion: { id_sesion: sesion.id_sesion, inicio: sesion.inicio, fin: sesion.fin }, formulario });
 }));
@@ -280,9 +301,8 @@ app.post('/api/rpc/fn_enviar_encuesta', ah(async (req, res) => {
     const [[part]] = await conn.query(`SELECT * FROM participacion WHERE token=? FOR UPDATE`, [token]);
     if (!part) { await conn.rollback(); return res.json({ ok: false, codigo: 'TOKEN_INVALIDO', mensaje: 'Este enlace ya no es válido.' }); }
     if (part.enviada_en) { await conn.rollback(); return res.json({ ok: true, codigo: 'YA_ENVIADA', mensaje: 'Esta evaluación ya fue enviada.', participacion: part.numero }); }
-    const [[sesion]] = await conn.query(`SELECT * FROM sesion WHERE id_sesion=?`, [part.id_sesion]);
-    const nowd = new Date();
-    if (sesion.estado !== 'abierta' || nowd < new Date(sesion.inicio) || nowd >= new Date(sesion.fin)) { await conn.rollback(); return res.json({ ok: false, codigo: 'SESION_CERRADA', mensaje: 'La evaluación ya cerró. No se registraron respuestas.' }); }
+    const [[sesion]] = await conn.query(`SELECT *, (${SQL_ABIERTA}) AS abierta_gracia FROM sesion WHERE id_sesion=?`, [part.id_sesion]);
+    if (!sesion.abierta_gracia) { await conn.rollback(); return res.json({ ok: false, codigo: 'SESION_CERRADA', mensaje: 'La evaluación ya cerró. No se registraron respuestas.' }); }
     for (const r of respuestas) { const p = Number(r.puntuacion); if (!Number.isInteger(p) || p < 0 || p > 10) { await conn.rollback(); return res.json({ ok: false, codigo: 'PUNTUACION_INVALIDA', mensaje: 'Cada calificación debe ser un entero entre 0 y 10.' }); } }
     const [[{ preg }]] = await conn.query(`SELECT COUNT(*) preg FROM pregunta WHERE id_cuestionario=?`, [sesion.id_cuestionario]);
     const [[{ imp }]] = await conn.query(`SELECT COUNT(*) imp FROM imparticion WHERE id_grupo=? AND activo=1`, [sesion.id_grupo]);
