@@ -1,162 +1,114 @@
-# Contrato: sesiones
+# Contrato: sesiones de evaluación
 
-Base: `/api/sesiones`. Todas las respuestas usan JSON. Los ids son `number`. Las operaciones requieren
-`Authorization: Bearer <token>` y el rol `ADMIN`; cualquier otro rol responde `403`.
+Una sesión es la ventana de tiempo en la que un grupo puede evaluar a todos sus profesores.
+Solo el administrador crea, abre y cierra sesiones.
 
-La hora de referencia es la del servidor (`horaServidor()`). Los campos `inicio` y `fin` se envían como
-`YYYY-MM-DDTHH:mm:ss` en hora local del servidor. `fecha` en el listado es `YYYY-MM-DD`.
+## Tabla `sesion`
 
-## Modelos compartidos
+| Campo | Tipo | Notas |
+| --- | --- | --- |
+| `id_sesion` | integer | Identidad. |
+| `id_grupo` | integer | FK a `grupo`. |
+| `id_cuestionario` | integer | FK a `cuestionario`. |
+| `inicio` | timestamptz | Inicio de la ventana (inclusive). |
+| `fin` | timestamptz | Fin de la ventana (exclusivo). |
+| `estado` | text | `programada`, `abierta` o `cerrada`. |
+| `contador_participantes` | integer | Último consecutivo entregado. |
+| `creada_en`, `abierta_en`, `cerrada_en` | timestamptz | Auditoría. |
+| `creada_por`, `abierta_por`, `cerrada_por` | uuid | Administrador responsable. |
 
-`Sesion`:
+Restricciones:
 
-```json
+- `fin > inicio`.
+- No se permiten traslapos del mismo grupo (`fn_validar_traslape`).
+- Como máximo una sesión `abierta` por grupo (índice único parcial).
+
+## Operaciones RPC
+
+### `fn_crear_sesion(p_id_grupo, p_id_cuestionario, p_inicio, p_fin)`
+
+- Exige administrador.
+- Valida grupo activo y cuestionario existente.
+- Si el horario ya comenzó, crea la sesión como `abierta` y cierra la anterior.
+- Devuelve el registro de `sesion` (incluye `id_sesion`).
+
+### `fn_abrir_sesion(p_id_sesion)`
+
+- Exige administrador.
+- Cierra cualquier otra sesión abierta del mismo grupo.
+- Deja la sesión indicada `abierta` con `abierta_en = now()`.
+
+### `fn_cerrar_sesion(p_id_sesion)`
+
+- Exige administrador.
+- Pasa la sesión a `cerrada` con `cerrada_en = now()`.
+- Es idempotente: si ya estaba cerrada, devuelve la fila.
+
+## Vistas
+
+### `v_sesion_resumen`
+
+```ts
 {
-  "id": 1,
-  "imparticionId": 10,
-  "cuestionarioId": 20,
-  "codigoAcceso": "S-1",
-  "inicio": "2026-11-26T09:00:00",
-  "fin": "2026-11-26T11:00:00",
-  "estado": "PROGRAMADA | ABIERTA | CERRADA",
-  "creadaPor": "string",
-  "creadaEn": "2026-11-26T08:00:00.000Z",
-  "abiertaEn": "2026-11-26T09:00:00.000Z",
-  "cerradaEn": "2026-11-26T11:00:00.000Z",
-  "cierreAutomatico": false,
-  "participantes": 0,
-  "totalAlumnos": 30
+  id_sesion: number;
+  id_grupo: number;
+  grupo: string;            // clave del grupo
+  num_alumnos: number;
+  id_cuestionario: number;
+  cuestionario: string;
+  inicio: string;
+  fin: string;
+  fecha: string;            // fecha local America/Mexico_City
+  estado: 'programada' | 'abierta' | 'cerrada';
+  contador_participantes: number;
+  enviadas: number;         // participaciones con enviada_en
+  creada_en: string;
+  abierta_en: string | null;
+  cerrada_en: string | null;
 }
 ```
 
-`BitacoraEntrada`:
+### `v_participacion`
 
-```json
+```ts
 {
-  "id": 1,
-  "sesionId": 1,
-  "accion": "CREACIÓN | APERTURA | CIERRE",
-  "fecha": "2026-11-26T08:00:00.000Z",
-  "usuario": "string"
+  id_participacion: number;
+  id_sesion: number;
+  id_grupo: number;
+  grupo: string;
+  numero: number;
+  codigo: string;           // grupo_numero, p. ej. GTI171_2
+  creada_en: string;
+  enviada_en: string | null;
+  enviada: boolean;
 }
 ```
 
-`Page<Sesion>`:
+## Servicio del front (`SesionesService`)
 
-```json
-{
-  "items": [],
-  "total": 0,
-  "page": 1,
-  "pageSize": 20
-}
-```
+| Método | Implementación |
+| --- | --- |
+| `listar()` | `select * from v_sesion_resumen order by inicio desc` |
+| `obtener(id)` | Igual, filtrado por `id_sesion` |
+| `participaciones(id)` | `select * from v_participacion where id_sesion = id order by numero` |
+| `eventos(id)` | `select * from sesion_evento where id_sesion = id order by fecha` |
+| `crear(input)` | `rpc('fn_crear_sesion', …)`; devuelve el `id_sesion` |
+| `abrir(id)` | `rpc('fn_abrir_sesion', { p_id_sesion })` |
+| `cerrar(id)` | `rpc('fn_cerrar_sesion', { p_id_sesion })` |
 
-## POST `/api/sesiones/crear` — `crearSesion(input)`
+## Pantallas
 
-Request (`SesionInput`):
+- `/app/sesiones`: listado con fecha, grupo, cuestionario, horario, estado y participación
+  (`enviadas / num_alumnos`). Se actualiza cada 30 s. Acciones Abrir/Cerrar/Detalle.
+- `/app/sesiones/nueva`: grupo, cuestionario activo y horario. El formulario calcula un
+  periodo por defecto de una hora y convierte la hora local a ISO con zona.
+- `/app/sesiones/:id`: resumen, contadores, tabla de participaciones y bitácora. Se
+  actualiza cada 15 s.
 
-```json
-{
-  "imparticionId": 10,
-  "cuestionarioId": 20,
-  "inicio": "2026-11-26T09:00:00",
-  "fin": "2026-11-26T11:00:00"
-}
-```
+## Errores esperados
 
-Response 200: el objeto `Sesion` creado, con `estado: "PROGRAMADA"`, `participantes: 0`, `totalAlumnos`
-calculado a partir de las inscripciones del grupo y `codigoAcceso` generado por el servidor. Registra una
-entrada de bitácora `CREACIÓN` con el usuario autenticado.
-
-Errores: `400` si el periodo es inválido o el cuestionario no existe; `404` si la impartición no existe;
-`409` si ya hay otra sesión abierta de la misma impartición:
-
-```json
-{ "message": "Ya hay una sesión abierta para esa impartición." }
-```
-
-El front debe mostrar el `message` devuelto por el API sin reemplazarlo por un texto genérico.
-
-## POST `/api/sesiones/lote` — `crearSesionesLote(input)`
-
-Request (`SesionLoteInput`):
-
-```json
-{
-  "grupoId": 5,
-  "cuestionarioId": 20,
-  "inicio": "2026-11-26T09:00:00",
-  "fin": "2026-11-26T11:00:00"
-}
-```
-
-Response 200: arreglo de objetos `Sesion`, uno por impartición activa del grupo, todos con el mismo
-cuestionario y horario. Cada sesión registra su entrada `CREACIÓN`.
-
-Errores: `400` si el periodo es inválido; `404` si el grupo o el cuestionario no existen; `409` si alguna
-impartición ya tiene una sesión abierta, con el mismo formato de mensaje que `crearSesion`.
-
-## GET `/api/sesiones/listar` — `listarSesiones(filtros?)`
-
-Query params opcionales: `grupoId`, `profesorId`, `materiaId` (`number`), `fecha` (`YYYY-MM-DD`),
-`estado` (`PROGRAMADA | ABIERTA | CERRADA`), `page` (empezando en 1), `pageSize`.
-
-Response 200: `Page<Sesion>`. Se aplican los filtros sobre la impartición asociada. `participantes` y
-`totalAlumnos` son conteos; el endpoint no devuelve nombres ni respuestas de alumnos.
-
-## GET `/api/sesiones/{id}` — `obtenerSesion(id)`
-
-Response 200: objeto `Sesion`. Response `404`: `{ "message": "No se encontró la sesión." }`.
-
-Los datos de grupo, profesor y materia se resuelven por separado desde el catálogo de imparticiones;
-este endpoint no devuelve resultados de encuesta ni comentarios.
-
-## GET `/api/sesiones/{id}/bitacora` — `bitacoraSesion(id)`
-
-Response 200: arreglo de `BitacoraEntrada` ordenado por `fecha` ascendente. Incluye quién y cuándo se creó,
-abrió y cerró la sesión. En el cierre automático el `usuario` es `"Sistema"`.
-
-## POST `/api/sesiones/{id}/abrir` — `abrirSesion(id)`
-
-Request: vacío. Response 200: `Sesion` con `estado: "ABIERTA"` y `abiertaEn`. Registra `APERTURA` en la
-bitácora con el usuario autenticado.
-
-Errores: `404` si no existe; `409` si otra sesión de la misma impartición está abierta:
-
-```json
-{ "message": "Ya hay otra sesión abierta para esta impartición." }
-```
-
-## POST `/api/sesiones/{id}/cerrar` — `cerrarSesion(id, automatico?)`
-
-Request: parámetro opcional `automatico=true` cuando el cierre lo dispara el reloj del cliente.
-Response 200: `Sesion` con `estado: "CERRADA"` y `cerradaEn`. Registra `CIERRE` en la bitácora con el
-usuario autenticado, o `CIERRE AUTOMÁTICO` con usuario `"Sistema"` si `automatico=true`. Es idempotente:
-cerrar una sesión ya cerrada devuelve la sesión sin añadir una segunda entrada de bitácora.
-
-## GET `/api/sesiones/hora-servidor` — `horaServidor()`
-
-Request: vacío. Response 200: cadena JSON con la hora ISO 8601 del servidor, por ejemplo:
-
-```json
-"2026-11-26T14:35:12.000Z"
-```
-
-El front calcula el desfase respecto al reloj local y usa esa hora para filtrar, mostrar la caducidad y
-disparar el cierre automático cuando se alcanza `fin`.
-
-## Cierre automático
-
-Al llegar `fin`, la sesión abierta pasa a `CERRADA`, se establece `cerradaEn` y `cierreAutomatico: true`, y
-se registra `CIERRE AUTOMÁTICO` con `usuario: "Sistema"`. En el mock, el front calcula el desfase con
-`horaServidor()`, detecta el vencimiento e invoca `cerrarSesion(id, true)`; luego refleja el cambio y
-recarga la bitácora. En la API real el backend debe cerrar la sesión de forma autónoma aunque el front no
-esté abierto.
-
-## Regla de privacidad
-
-La API y la UI nunca exponen nombres de alumnos que contestaron ni respuestas individuales. Solo se
-publican los conteos `participantes` y `totalAlumnos` (indicador «X de Y alumnos han contestado»). El
-campo `usuario` de la bitácora corresponde exclusivamente a la cuenta que creó, abrió o cerró la sesión.
-El módulo tampoco consulta resultados, calificaciones ni comentarios.
+| Código | Mensaje |
+| --- | --- |
+| `22007` | «La hora de fin debe ser posterior a la de inicio.» |
+| `23505` | «Ya existe una sesión para ese grupo en ese horario.» |
+| `42501` | «Solo un administrador puede crear/abrir/cerrar sesiones.» |

@@ -1,160 +1,54 @@
-export type Role = 'ALUMNO' | 'PROFESOR' | 'ADMIN';
+﻿// =====================================================================
+// Modelos del dominio de evaluación docente.
+//
+// El sistema tiene dos únicos actores:
+//   · Panel administrativo: inicia sesión con correo y contraseña (admin_perfil).
+//   · Alumno: anónimo, entra con la clave de su grupo.
+//
+// Los nombres de propiedades siguen el esquema de la base de datos para
+// que las respuestas de la API se puedan usar sin traducción manual.
+// =====================================================================
 
-export interface UsuarioAutenticado {
-  id: number;
-  clave: string;
+// ---------------------------------------------------------------------
+// Administración
+// ---------------------------------------------------------------------
+export interface AdminPerfil {
+  id: string;
+  email?: string;
   nombre: string;
-  rol: Role;
-  grupoId?: number;
+  activo: boolean;
+  creado_en?: string;
 }
 
-export interface SesionAutenticada {
-  token: string;
-  usuario: UsuarioAutenticado;
-  expiraEn: string;
+// ---------------------------------------------------------------------
+// Catálogo académico
+// ---------------------------------------------------------------------
+export interface Materia {
+  id_materia: number;
+  nombre: string;
+  activo: boolean;
 }
 
 export interface Profesor {
-  id: number;
+  id_profesor: number;
   nombre: string;
   apellidos: string;
-  clave: string;
-  activo: boolean;
-  cuentaId?: number;
-}
-
-export interface Materia {
-  id: number;
-  nombre: string;
-  clave: string;
   activo: boolean;
 }
 
 export interface Grupo {
-  id: number;
+  id_grupo: number;
   clave: string;
-  nombre: string;
+  num_alumnos: number;
   activo: boolean;
-}
-
-export interface Alumno {
-  id: number;
-  clave: string;
-  nombre: string;
-  apellidos: string;
-  activo: boolean;
-  cuentaId?: number;
-}
-
-export interface Cuenta {
-  id: number;
-  clave: string;
-  rol: Role;
-  personaId: number;
-  activa: boolean;
-}
-
-export interface CuentaNueva {
-  clave: string;
-  contrasenaInicial: string;
-  rol: Role;
-  personaId: number;
-}
-
-export interface Inscripcion {
-  id: number;
-  alumnoId: number;
-  grupoId: number;
 }
 
 export interface Imparticion {
-  id: number;
-  grupoId: number;
-  profesorId: number;
-  materiaId: number;
+  id_imparticion: number;
+  id_grupo: number;
+  id_profesor: number;
+  id_materia: number;
   activo: boolean;
-}
-
-export interface ProfesorMateria {
-  profesorId: number;
-  profesorNombre: string;
-  materiaId: number;
-  materiaNombre: string;
-}
-
-export interface GrupoDetalle {
-  grupo: Grupo;
-  profesores: ProfesorMateria[];
-  alumnos: Alumno[];
-}
-
-export interface CsvAlumno {
-  clave: string;
-  nombre: string;
-  apellidos: string;
-  contrasenaInicial: string;
-}
-
-export interface CsvAlumnoResultado {
-  fila: number;
-  valido: boolean;
-  errores: string[];
-}
-
-export interface Pregunta {
-  id: number;
-  codigo: string;
-  texto: string;
-  orden: number;
-}
-
-export type CuestionarioEstado = 'BORRADOR' | 'ACTIVO' | 'ARCHIVADO';
-
-export interface Cuestionario {
-  id: number;
-  nombre: string;
-  version: number;
-  estado: CuestionarioEstado;
-  usadoEnSesion: boolean;
-  preguntas: Pregunta[];
-}
-
-export interface CuestionarioInput {
-  nombre: string;
-  version: number;
-  estado?: CuestionarioEstado;
-}
-
-export interface PreguntaInput {
-  texto: string;
-  orden: number;
-}
-
-export type SesionEstado = 'PROGRAMADA' | 'ABIERTA' | 'CERRADA';
-
-export interface Sesion {
-  id: number;
-  imparticionId: number;
-  cuestionarioId: number;
-  codigoAcceso: string;
-  inicio: string;
-  fin: string;
-  estado: SesionEstado;
-  creadaPor: string;
-  creadaEn: string;
-  abiertaEn?: string;
-  cerradaEn?: string;
-  cierreAutomatico?: boolean;
-  participantes: number;
-  totalAlumnos: number;
-}
-
-export interface BitacoraEntrada {
-  id: number;
-  sesionId: number;
-  accion: string;
-  fecha: string;
-  usuario: string;
 }
 
 export interface ImparticionDetalle extends Imparticion {
@@ -163,111 +57,235 @@ export interface ImparticionDetalle extends Imparticion {
   materia: string;
 }
 
-export interface SesionFiltros {
-  grupoId?: number;
-  profesorId?: number;
-  materiaId?: number;
-  fecha?: string;
-  estado?: SesionEstado;
-  page?: number;
-  pageSize?: number;
+// ---------------------------------------------------------------------
+// Cuestionario
+// ---------------------------------------------------------------------
+export type CuestionarioEstado = 'borrador' | 'activo' | 'archivado';
+
+export interface Cuestionario {
+  id_cuestionario: number;
+  nombre: string;
+  version: number;
+  estado: CuestionarioEstado;
+  creado_en?: string;
+  preguntas?: Pregunta[];
 }
 
-export interface SesionInput {
-  imparticionId: number;
-  cuestionarioId: number;
-  inicio: string;
-  fin: string;
-}
-
-export interface SesionLoteInput {
-  grupoId: number;
-  cuestionarioId: number;
-  inicio: string;
-  fin: string;
-}
-
-export interface SesionEncuesta {
-  sesionId: number;
-  profesorId: number;
-  profesorNombre: string;
-  materiaId: number;
-  materiaNombre: string;
-}
-
-export interface FormularioEncuesta {
-  grupoClave: string;
-  sesiones: SesionEncuesta[];
-  preguntas: Pregunta[];
-}
-
-export interface CalificacionEncuesta {
-  sesionId: number;
-  preguntaId: number;
-  valor: number;
-}
-
-export interface ComentarioEncuesta {
-  sesionId: number;
+export interface Pregunta {
+  id_pregunta: number;
+  id_cuestionario: number;
+  numero: number;
   texto: string;
 }
 
-export interface EnvioEncuesta {
-  idempotenciaClave: string;
-  calificaciones: CalificacionEncuesta[];
-  comentarios: ComentarioEncuesta[];
+export interface PreguntaInput {
+  numero: number;
+  texto: string;
 }
 
-export interface BorradorEncuesta {
-  calificaciones: CalificacionEncuesta[];
-  comentarios: ComentarioEncuesta[];
-  guardadoEn: string;
+// ---------------------------------------------------------------------
+// Ventana de evaluación
+// ---------------------------------------------------------------------
+export type SesionEstado = 'programada' | 'abierta' | 'cerrada';
+
+export interface SesionResumen {
+  id_sesion: number;
+  id_grupo: number;
+  grupo: string;
+  num_alumnos: number;
+  id_cuestionario: number;
+  cuestionario: string;
+  inicio: string;
+  fin: string;
+  fecha: string;
+  estado: SesionEstado;
+  contador_participantes: number;
+  enviadas: number;
+  creada_en?: string;
+  abierta_en?: string | null;
+  cerrada_en?: string | null;
 }
 
-export interface PromedioMateria {
-  sesionId: number;
+export interface ParticipacionResumen {
+  id_participacion: number;
+  id_sesion: number;
+  id_grupo: number;
+  grupo: string;
+  numero: number;
+  codigo: string;
+  creada_en: string;
+  enviada_en: string | null;
+  enviada: boolean;
+}
+
+export interface SesionEvento {
+  id_evento: number;
+  id_sesion: number;
+  accion: 'creada' | 'abierta' | 'cerrada';
+  fecha: string;
+  id_admin: string | null;
+}
+
+export interface NuevaSesion {
+  id_grupo: number;
+  id_cuestionario: number;
+  inicio: string;
+  fin: string;
+}
+
+// ---------------------------------------------------------------------
+// Formulario anónimo
+// ---------------------------------------------------------------------
+export interface ProfesorFormulario {
+  id_imparticion: number;
   profesor: string;
   materia: string;
-  grupo: string;
-  fechaSesion: string;
-  encuestas: number;
-  promedio: number;
 }
 
-export interface PromedioPregunta {
-  codigo: string;
-  promedio: number;
-}
-
-export interface ComentarioAnonimo {
+export interface PreguntaFormulario {
+  id_pregunta: number;
+  numero: number;
   texto: string;
 }
 
-export interface DetalleReporte {
+export interface FormularioSesion {
+  sesiones: ProfesorFormulario[];
+  preguntas: PreguntaFormulario[];
+}
+
+export interface DatosSesion {
+  id_sesion: number;
+  inicio: string;
+  fin: string;
+}
+
+export interface RespuestaEntrada {
+  id_imparticion: number;
+  id_pregunta: number;
+  puntuacion: number;
+}
+
+export interface ComentarioEntrada {
+  id_imparticion: number;
+  texto: string;
+}
+
+export interface EntradaSesion {
+  ok: boolean;
+  codigo: string;
+  mensaje?: string;
+  token?: string;
+  numero?: number;
+  participacion?: string;
+  grupo?: string;
+  num_alumnos?: number;
+  sesion?: DatosSesion;
+  formulario?: FormularioSesion;
+}
+
+export interface EstadoParticipacion {
+  ok: boolean;
+  codigo?: string;
+  mensaje?: string;
+  token?: string;
+  numero?: number;
+  participacion?: string;
+  grupo?: string;
+  num_alumnos?: number;
+  enviada?: boolean;
+  sesion_abierta?: boolean;
+  sesion?: DatosSesion;
+  formulario?: FormularioSesion;
+}
+
+export interface ResultadoEnvio {
+  ok: boolean;
+  codigo: string;
+  mensaje?: string;
+  participacion?: number;
+  respuestas?: number;
+}
+
+// ---------------------------------------------------------------------
+// Reportes
+// ---------------------------------------------------------------------
+export interface ReporteImparticion {
+  id_sesion: number;
+  id_grupo: number;
+  grupo: string;
+  num_alumnos: number;
+  id_cuestionario: number;
+  id_imparticion: number;
+  id_profesor: number;
+  profesor: string;
+  id_materia: number;
+  materia: string;
+  fecha: string;
+  inicio: string;
+  fin: string;
   encuestas: number;
-  promedioGeneral: number;
-  porPregunta: PromedioPregunta[];
-  comentarios: ComentarioAnonimo[];
+  promedio_general: number | null;
 }
 
-export interface ComparativoPunto {
-  etiqueta: string;
+export interface ReporteAlumno {
+  id_participacion: number;
+  codigo: string;
+  puntajes: Record<string, number>;
   promedio: number;
+  comentario: string | null;
+  id_sesion: number;
+  id_grupo: number;
+  id_imparticion: number;
+  id_profesor: number;
+  id_materia: number;
 }
 
-export interface ReporteFiltros {
-  periodo?: string;
-  grupoId?: number;
-  profesorId?: number;
-  materiaId?: number;
+export interface ReportePregunta {
+  id_sesion: number;
+  id_grupo: number;
+  id_imparticion: number;
+  numero: number;
+  promedio: number;
+  respuestas: number;
 }
 
-export interface ReporteConfiguracion {
-  minimoEncuestas: number;
-  umbralBajo: number;
+export interface ComentarioEtiquetado {
+  id_comentario: number;
+  id_sesion: number;
+  id_grupo: number;
+  id_imparticion: number;
+  id_profesor: number;
+  id_materia: number;
+  codigo: string;
+  texto: string;
+  texto_etiquetado: string;
 }
 
-export interface AppError {
-  status: number;
-  message: string;
+export interface SeccionReporte {
+  sesion: ReporteImparticion;
+  alumnos: ReporteAlumno[];
+  preguntas: ReportePregunta[];
+  comentarios: ComentarioEtiquetado[];
 }
+
+export interface ReporteProfesor {
+  id_profesor: number;
+  profesor: string;
+  secciones: SeccionReporte[];
+  totalEncuestas: number;
+  promedioGeneral: number | null;
+}
+
+export interface OpcionProfesor {
+  id_profesor: number;
+  profesor: string;
+}
+
+export interface FiltroReporte {
+  idProfesor: number;
+  idGrupo?: number;
+  idSesion?: number;
+  idCuestionario?: number;
+}
+
+

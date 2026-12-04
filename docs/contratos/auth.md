@@ -1,53 +1,41 @@
 # Contrato: autenticación
 
-Base: `/api/auth`. Todas las respuestas usan JSON. Los ids son `number`.
+El panel administrativo usa correo y contraseña contra la tabla `admin_perfil`. No hay
+registro público: la cuenta se crea/actualiza desde las variables `ADMIN_EMAIL`,
+`ADMIN_PASSWORD` y `ADMIN_NAME` al iniciar la API.
 
-## POST `/auth/login`
+## Tabla `admin_perfil`
 
-Request:
+| Campo | Tipo | Notas |
+| --- | --- | --- |
+| `id` | char(36) | UUID del perfil. |
+| `email` | varchar(190) | Único; `NULL` para el perfil interno de auditoría. |
+| `password_hash` | varchar(255) | `scrypt$sal$hash`; nunca texto plano. |
+| `nombre` | text | Nombre visible en el panel. |
+| `activo` | tinyint(1) | Un perfil inactivo no puede iniciar sesión. |
+| `creado_en` | datetime(6) | Auditoría. |
 
-```json
-{ "clave": "ABC123", "contrasena": "********" }
-```
+## Endpoints
 
-Response 200:
+| Método | Ruta | Uso |
+| --- | --- | --- |
+| `POST` | `/api/auth/login` | Recibe `{ email, password }`; responde `{ token, usuario }`. |
+| `GET` | `/api/auth/me` | Devuelve el perfil del token (`Authorization: Bearer …`). |
+| `POST` | `/api/auth/logout` | El cliente descarta el token; la API responde `{ ok: true }`. |
 
-```json
-{
-  "token": "string",
-  "usuario": {
-    "id": 1,
-    "clave": "ABC123",
-    "nombre": "string",
-    "rol": "ALUMNO | PROFESOR | ADMIN",
-    "grupoId": 0
-  },
-  "expiraEn": "2026-01-01T12:00:00.000Z"
-}
-```
+El token es un HMAC-SHA256 firmado con `AUTH_TOKEN_SECRET` y incluye `sub` (id), `email`,
+`nombre` y `exp` (12 horas).
 
-Errores: 400 si el formato de clave o contraseña es inválido, 401 si las credenciales no son válidas, 423 si hay bloqueo temporal. El mensaje de error debe ser genérico: `Clave o contraseña incorrectas`.
+## Reglas
 
-## POST `/auth/logout`
+- La contraseña se verifica con `scrypt` y comparación en tiempo constante.
+- Tras 10 intentos fallidos desde una misma IP, el login responde `429` durante 15 minutos.
+- Los endpoints de administración (`/api/catalogos`, `/api/sesiones`, `/api/cuestionarios`
+  y `/api/reportes`) exigen token válido y un perfil `activo`.
+- La encuesta anónima (`/api/rpc/...`) y `/api/cuestionarios/activo` no exigen token.
 
-Request: vacío. Response 204. Invalida el token de la sesión actual.
+## Front
 
-## GET `/auth/perfil`
-
-Request: token en `Authorization: Bearer <token>`. Response 200 con el objeto `usuario` descrito arriba.
-
-## POST `/auth/cambiar-contrasena`
-
-Request:
-
-```json
-{ "actual": "********", "nueva": "********" }
-```
-
-Response 204. La contraseña nunca se devuelve ni se registra en logs.
-
-## Reglas de seguridad
-
-- El token se mantiene en memoria o cookie HttpOnly; el front no lo escribe en `localStorage`.
-- El rol y el alcance de datos los decide el backend a partir de la cuenta autenticada.
-- El front no envía identificadores de profesor para consultar resultados propios.
+`AuthService` expone `login()`, `logout()`, `init()` e `isAuthenticated()`. El token se
+guarda en `localStorage` con la clave `eval-admin-token`. Los guards `adminGuard` y
+`loginGuard` protegen `/app/...` y `/login` respectivamente.

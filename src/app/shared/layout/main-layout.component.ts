@@ -2,7 +2,6 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
-import { Role } from '../../core/models/domain.models';
 import { NotificationService } from '../../core/services/notification.service';
 
 interface MenuItem {
@@ -11,11 +10,10 @@ interface MenuItem {
 }
 
 const MENU: MenuItem[] = [
-  { label: 'Catálogos', path: '/app/catalogos' },
-  { label: 'Cuestionarios', path: '/app/cuestionarios' },
-  { label: 'Sesiones', path: '/app/sesiones' },
   { label: 'Resultados', path: '/app/resultados' },
-  { label: 'Cambiar contraseña', path: '/app/cambiar-contrasena' },
+  { label: 'Sesiones', path: '/app/sesiones' },
+  { label: 'Cuestionarios', path: '/app/cuestionarios' },
+  { label: 'Catálogos', path: '/app/catalogos' },
 ];
 
 @Component({
@@ -24,48 +22,40 @@ const MENU: MenuItem[] = [
   template: `
     <a class="skip-link" href="#contenido-principal">Ir al contenido principal</a>
     <div class="app-shell">
-      @if (esAdmin()) {
-        <aside class="sidebar" [class.sidebar--open]="menuOpen()" aria-label="Menú principal">
-          <div class="brand">
-            <strong>Evaluación Docente</strong>
-            <small>Universidad del Norte de Guanajuato</small>
-          </div>
-          <nav class="sidebar__nav">
-            @for (item of menuItems(); track item.path) {
-              <a
-                [routerLink]="item.path"
-                routerLinkActive="nav-link--active"
-                (click)="menuOpen.set(false)"
-              >
-                {{ item.label }}
-              </a>
-            }
-          </nav>
-        </aside>
-        @if (menuOpen()) {
-          <button
-            type="button"
-            class="sidebar-backdrop"
-            aria-label="Cerrar menú"
-            (click)="menuOpen.set(false)"
-          ></button>
-        }
+      <aside class="sidebar" [class.sidebar--open]="menuOpen()" aria-label="Menú principal">
+        <div class="brand">
+          <strong>Evaluación Docente</strong>
+          <small>Universidad del Norte de Guanajuato</small>
+        </div>
+        <nav class="sidebar__nav">
+          @for (item of menu; track item.path) {
+            <a [routerLink]="item.path" routerLinkActive="nav-link--active" (click)="menuOpen.set(false)">
+              {{ item.label }}
+            </a>
+          }
+        </nav>
+      </aside>
+      @if (menuOpen()) {
+        <button
+          type="button"
+          class="sidebar-backdrop"
+          aria-label="Cerrar menú"
+          (click)="menuOpen.set(false)"
+        ></button>
       }
 
       <div class="app-body">
-        <header class="app-header">
-          @if (esAdmin()) {
-            <button type="button" class="menu-toggle" (click)="menuOpen.set(!menuOpen())" aria-label="Abrir menú">
-              Menú
-            </button>
-          }
+        <header class="app-header no-print">
+          <button type="button" class="menu-toggle" (click)="menuOpen.set(!menuOpen())" aria-label="Abrir menú">
+            Menú
+          </button>
           <div class="app-header__title">
             <strong>Universidad del Norte de Guanajuato</strong>
-            <small>{{ titulo() }}</small>
+            <small>Sistema de Evaluación Docente</small>
           </div>
           <div class="app-header__actions">
-            <span class="badge badge--info">{{ roleLabel() }}</span>
-            <span class="usuario">{{ user()?.nombre }}</span>
+            <span class="badge badge--info">Administrador</span>
+            <span class="usuario">{{ nombre() }}</span>
             <button mat-button type="button" (click)="cerrarSesion()">Cerrar sesión</button>
           </div>
         </header>
@@ -120,7 +110,7 @@ const MENU: MenuItem[] = [
       .menu-toggle { display: none; min-height: 44px; }
       .sidebar-backdrop { display: none; }
       @media (max-width: 900px) {
-        .sidebar { position: fixed; left: 0; transform: translateX(-100%); }
+        .sidebar { position: fixed; left: 0; transform: translateX(-100%); transition: transform 0.2s ease; }
         .sidebar--open { transform: translateX(0); }
         .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 900; background: rgb(27 36 48 / 45%); border: 0; }
         .menu-toggle { display: inline-flex; align-items: center; justify-content: center; }
@@ -138,29 +128,13 @@ export class MainLayoutComponent {
   private readonly router = inject(Router);
   private readonly notifications = inject(NotificationService);
 
+  readonly menu = MENU;
   readonly menuOpen = signal(false);
-  readonly user = this.auth.user;
-  readonly esAdmin = computed(() => this.user()?.rol === 'ADMIN');
-  readonly menuItems = computed(() => (this.esAdmin() ? MENU : []));
-  readonly titulo = computed(() => (this.esAdmin() ? 'Sistema de Evaluación Docente' : 'Mis resultados'));
+  readonly nombre = computed(() => this.auth.usuario()?.nombre ?? 'Administrador');
 
-  roleLabel(): string {
-    const labels: Record<Role, string> = {
-      ADMIN: 'Administrador',
-      ALUMNO: 'Alumno',
-      PROFESOR: 'Profesor',
-    };
-    return labels[this.user()?.rol ?? 'ADMIN'];
-  }
-
-  cerrarSesion(): void {
-    const esAlumno = this.auth.hasRole('ALUMNO');
-    this.auth.logout();
-    this.notifications.info(
-      esAlumno
-        ? 'Sesión cerrada. Tus avances se conservan en este dispositivo.'
-        : 'Sesión cerrada correctamente.',
-    );
+  async cerrarSesion(): Promise<void> {
+    await this.auth.logout();
+    this.notifications.info('Sesión cerrada correctamente.');
     void this.router.navigate(['/login']);
   }
 }
